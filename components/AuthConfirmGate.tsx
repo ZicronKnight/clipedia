@@ -5,19 +5,22 @@ import { createPortal } from 'react-dom';
 import { createClient } from '@/lib/supabase';
 import { useI18n } from '@/lib/i18n';
 
-type Phase = 'idle' | 'working' | 'success' | 'recovery' | 'expired' | 'used' | 'crossbrowser' | 'error';
+type Phase = 'idle' | 'working' | 'success' | 'recovery' | 'expired' | 'used' | 'error';
 
 const AUTH_KEYS = [
-  'code', 'error', 'error_code', 'error_description', 'type',
+  'code', 'error', 'error_code', 'error_description', 'type', 'token_hash',
   'access_token', 'refresh_token', 'expires_in', 'expires_at',
-  'token_type', 'provider_token', 'provider_refresh_token', 'token_hash',
+  'token_type', 'provider_token', 'provider_refresh_token',
 ];
 
 const cx = (...p: (string | false | null | undefined)[]) => p.filter(Boolean).join(' ');
 
 export default function AuthConfirmGate() {
   const { t } = useI18n();
-  const supabase = createClient();
+  const sbRef = useRef<ReturnType<typeof createClient> | null>(null);
+  if (!sbRef.current) sbRef.current = createClient();
+  const supabase = sbRef.current;
+
   const ran = useRef(false);
   const [mounted, setMounted] = useState(false);
   const [phase, setPhase] = useState<Phase>('idle');
@@ -30,12 +33,6 @@ export default function AuthConfirmGate() {
 
   useEffect(() => { setMounted(true); }, []);
 
-  const succeed = useCallback(async (kind: 'success' | 'recovery') => {
-    const { data } = await supabase.auth.getSession();
-    setEmail(data.session?.user?.email ?? '');
-    setPhase(kind);
-  }, [supabase]);
-
   useEffect(() => {
     if (ran.current) return;
     ran.current = true;
@@ -44,95 +41,115 @@ export default function AuthConfirmGate() {
     const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
     const get = (k: string) => url.searchParams.get(k) || hash.get(k) || '';
 
-    const code = get('code');
     const tokenHash = get('token_hash');
+    const code = get('code');
     const accessToken = get('access_token');
     const err = get('error');
     const errCode = get('error_code');
     const errDesc = get('error_description');
-    const type = get('type');
+    const type = get('type') || 'email';
 
-    if (!code && !tokenHash && !accessToken && !err) return;
+    if (!tokenHash && !code && !accessToken && !err) return;
 
-    // Diagnóstico visible en consola: qué llegó realmente del servidor de Auth.
-    console.info('[AuthConfirmGate]', {
-      code: code ? code.slice(0, 12) + '…' : null,
-      tokenHash: !!tokenHash, accessToken: !!accessToken,
-      error: err || null, error_code: errCode || null, error_description: errDesc || null, type: type || null,
-      verifiers: Object.keys(localStorage).filter((k) => /code.verifier|pkce/i.test(k)),
-    });
+    console.info('[AuthConfirmGate]', { tokenHash: !!tokenHash, code: !!code, accessToken: !!accessToken, err, errCode, type });
 
-    for (const k of AUTH_KEYS) url.searchParams.delete(k);
-    const cleanHash = new URLSearchParams(hash);
-    for (const k of AUTH_KEYS) cleanHash.delete(k);
-    const rest = cleanHash.toString();
-    window.history.replaceState({}, '',
-      url.pathname + (url.searchParams.toString() ? '?' + url.searchParams.toString() : '') + (rest ? '#' + rest : ''));
+    let settled = false;
+    let sub: { unsubscribe: () => void } | null = null;
+    let timer: number | undefined;
 
-    const kind: 'success' | 'recovery' = type === 'recovery' ? 'recovery' : 'success';
+    // La URL se limpia RECIÉN al resolver, nunca antes: el cliente de Supabase
+    // necesita leerla para canjear el code por su cuenta.
+    const cleanup = () => {
+      const u = new URL(window.location.href);
+      const h = new URLSearchParams(u.hash.replace(/^#/, ''));
+      for (const k of AUTH_KEYS) { u.searchParams.delete(k); h.delete(k); }
+      const rest = h.toString();
+      window.history.replaceState({}, '',
+        u.pathname + (u.searchParams.toString() ? '?' + u.searchParams.toString() : '') + (rest ? '#' + rest : ''));
+      sub?.unsubscribe();
+      if (timer) window.clearTimeout(timer);
+    };
 
-    // Error explícito del servidor: no lo disfrazamos de otra cosa.
-    if (err) {
-      const blob = (err + ' ' + errCode + ' ' + errDesc).toLowerCase();
-      setDetail([err, errCode, errDesc].filter(Boolean).join(' · '));
-      if (errCode === 'otp_expired' || blob.includes('expired')) setPhase('expired');
-      else if (blob.includes('already') || blob.includes('used') || blob.includes('invalid flow')) setPhase('used');
-      else setPhase('error');
-      return;
-    }
+    const finish = (p: Phase, mail?: string) => {
+      if (settled) return;
+      settled = true;
+      if (mail !== undefined) setEmail(mail);
+      setPhase(p);
+      cleanup();
+    };
+
+    const fail = (msg: string) => {
+      if (settled) return;
+      const low = msg.toLowerCase();
+      setDetail(msg);
+      if (low.includes('expired') || low.includes('otp_expired')) finish('expired');
+      else if (low.includes('already') || low.includes('used') || low.includes('confirmed')) finish('used');
+      else finish('error');
+    };
+
+    if (err) { fail([err, errCode, errDesc].filter(Boolean).join(' · ')); return; }
 
     setPhase('working');
+    const kind: Phase = type === 'recovery' ? 'recovery' : 'success';
 
-    (async () => {
-      // 1 · Sesión primero: detectSessionInUrl de Supabase puede haber resuelto ya.
-      const first = await supabase.auth.getSession();
-      if (first.data.session) { await succeed(kind); return; }
+    const readSession = async () => {
+      const { data } = await supabase.auth.getSession();
+      return data.session?.user?.email ?? '';
+    };
 
-      // 2 · Canje propio, sólo si nadie lo hizo.
-      try {
-        if (code) {
-          const { error } = await supabase.auth.exchangeCodeForSession(code);
-          if (error) throw error;
-        } else if (tokenHash && type) {
-          const { error } = await supabase.auth.verifyOtp({ type: type as any, token_hash: tokenHash });
-          if (error) throw error;
+    /* ── token_hash: sin PKCE, funciona en cualquier navegador ── */
+    if (tokenHash) {
+      (async () => {
+        const { error } = await supabase.auth.verifyOtp({ type: type as any, token_hash: tokenHash });
+        if (error) {
+          const { data } = await supabase.auth.getSession();
+          if (data.session) finish(kind, data.session.user?.email ?? '');
+          else fail(error.message);
+          return;
         }
-        await succeed(kind);
-        return;
-      } catch (e: any) {
-        const msg = String(e?.message || e?.error_description || e || 'unknown');
-        console.warn('[AuthConfirmGate] fallo el canje:', msg);
+        finish(kind, await readSession());
+      })();
+      return () => { settled = true; cleanup(); };
+    }
 
-        // 3 · Segunda lectura: puede haber ganado la carrera el cliente de Supabase.
-        await new Promise((r) => setTimeout(r, 400));
+    /* ── code (PKCE): deja trabajar al cliente de Supabase y esperá ── */
+    const { data } = supabase.auth.onAuthStateChange((_e, session) => {
+      if (session) finish(kind, session.user?.email ?? '');
+    });
+    sub = data.subscription;
+
+    const started = Date.now();
+    const tick = async () => {
+      if (settled) return;
+      const { data: s } = await supabase.auth.getSession();
+      if (s.session) { finish(kind, s.session.user?.email ?? ''); return; }
+
+      if (Date.now() - started < 3500) { timer = window.setTimeout(tick, 250); return; }
+
+      // Nadie lo canjeó en 3.5s: un único intento propio, sin carrera.
+      if (code) {
+        const { error } = await supabase.auth.exchangeCodeForSession(code);
+        if (!error) { finish(kind, await readSession()); return; }
         const again = await supabase.auth.getSession();
-        if (again.data.session) { await succeed(kind); return; }
-
-        setDetail(msg);
-        const low = msg.toLowerCase();
-        const hasVerifier = Object.keys(localStorage).some((k) => /code.verifier|pkce/i.test(k));
-
-        if (low.includes('code verifier') || low.includes('flow state') || (code && !hasVerifier)) {
-          setPhase('crossbrowser');
-        } else if (low.includes('expired') || low.includes('otp')) {
-          setPhase('expired');
-        } else if (low.includes('already') || low.includes('used') || low.includes('invalid')) {
-          setPhase('used');
-        } else {
-          setPhase('error');
-        }
+        if (again.session) { finish(kind, again.session.user?.email ?? ''); return; }
+        fail(error.message);
+      } else {
+        finish(kind, await readSession());
       }
-    })();
-  }, [supabase, succeed]);
+    };
+    tick();
+
+    return () => { settled = true; sub?.unsubscribe(); if (timer) window.clearTimeout(timer); };
+  }, [supabase]);
 
   const close = useCallback(() => setPhase('idle'), []);
 
   const retry = useCallback(async () => {
     setPhase('working');
     const { data } = await supabase.auth.getSession();
-    if (data.session) { await succeed('success'); return; }
-    setPhase('used');
-  }, [supabase, succeed]);
+    if (data.session) { setEmail(data.session.user?.email ?? ''); setPhase('success'); }
+    else setPhase('used');
+  }, [supabase]);
 
   useEffect(() => {
     if (phase === 'idle' || phase === 'working') return;
@@ -147,15 +164,12 @@ export default function AuthConfirmGate() {
     const target = resendEmail.trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(target)) { setNote(t('auth.expired.invalid')); return; }
     setSending(true); setNote('');
-    try {
-      const { error } = await supabase.auth.resend({
-        type: 'signup', email: target,
-        options: { emailRedirectTo: window.location.origin + '/' },
-      });
-      setNote(error ? t('auth.expired.failed') + ' ' + error.message : t('auth.expired.sent'));
-    } catch (e: any) {
-      setNote(t('auth.expired.failed') + ' ' + String(e?.message || ''));
-    }
+    const { error } = await supabase.auth.resend({
+      type: 'signup', email: target,
+      options: { emailRedirectTo: window.location.origin + '/auth/confirm' },
+    });
+    if (error) setNote(t('auth.expired.failed') + ' · ' + error.message);
+    else setNote(t('auth.expired.sent'));
     setSending(false);
   };
 
@@ -163,21 +177,16 @@ export default function AuthConfirmGate() {
 
   const good = phase === 'success' || phase === 'recovery';
   const accent = good ? '#22d3ee' : phase === 'working' ? '#8b5cf6' : '#fbbf24';
-  const canResend = phase === 'expired' || phase === 'used' || phase === 'crossbrowser';
-
   const titleKey =
     phase === 'recovery' ? 'auth.recovery.title' :
     phase === 'success' ? 'auth.confirm.title' :
     phase === 'expired' ? 'auth.expired.title' :
-    phase === 'used' ? 'auth.used.title' :
-    phase === 'crossbrowser' ? 'auth.cross.title' : 'auth.diag.title';
-
+    phase === 'used' ? 'auth.used.title' : 'auth.diag.title';
   const bodyKey =
     phase === 'recovery' ? 'auth.recovery.body' :
     phase === 'success' ? 'auth.confirm.body' :
     phase === 'expired' ? 'auth.expired.body' :
-    phase === 'used' ? 'auth.used.body' :
-    phase === 'crossbrowser' ? 'auth.cross.body' : 'auth.error.body';
+    phase === 'used' ? 'auth.used.body' : 'auth.error.body';
 
   const card = (
     <>
@@ -206,9 +215,7 @@ export default function AuthConfirmGate() {
               <svg viewBox="0 0 24 24" fill="none" stroke={accent} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" className="h-10 w-10">
                 {good
                   ? <path d="m4 12.5 5.5 5.5L20 6.5" style={{ strokeDasharray: 30, strokeDashoffset: 30, animation: 'acDraw 520ms 160ms cubic-bezier(.16,1,.3,1) forwards' }} />
-                  : phase === 'crossbrowser'
-                    ? <><rect x="3" y="4" width="18" height="13" rx="2" /><path d="M8 21h8M12 17v4" /></>
-                    : <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>}
+                  : <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>}
               </svg>
             </span>
           )}
@@ -237,32 +244,20 @@ export default function AuthConfirmGate() {
               </div>
             ) : (
               <>
-                {phase === 'crossbrowser' && (
-                  <p className="mt-3 rounded-lg border border-amber-400/25 bg-amber-500/[0.07] px-3 py-2 text-[11px] leading-relaxed text-amber-200">{t('auth.cross.hint')}</p>
-                )}
-
-                {canResend && (
-                  <>
-                    <input type="email" value={resendEmail} onChange={(e) => setResendEmail(e.target.value)}
-                      onKeyDown={(e) => { if (e.key === 'Enter') void resend(); }}
-                      placeholder={t('auth.expired.placeholder')} autoComplete="email"
-                      className="mt-5 w-full rounded-xl border border-slate-700 bg-slate-900/70 px-3 py-2.5 text-[13px] text-white outline-none transition placeholder:text-slate-600 focus:border-cyan-400" />
-                    <button type="button" onClick={() => void resend()} disabled={sending}
-                      className="mt-2.5 w-full rounded-xl bg-gradient-to-r from-cyan-400 to-violet-500 py-3 text-[13px] font-black text-[#04101f] transition hover:brightness-110 disabled:opacity-50">
-                      {sending ? t('auth.expired.sending') : t('auth.expired.send')}
-                    </button>
-                  </>
-                )}
+                <input type="email" value={resendEmail} onChange={(e) => setResendEmail(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') void resend(); }}
+                  placeholder={t('auth.expired.placeholder')} autoComplete="email"
+                  className="mt-5 w-full rounded-xl border border-slate-700 bg-slate-900/70 px-3 py-2.5 text-[13px] text-white outline-none transition placeholder:text-slate-600 focus:border-cyan-400" />
+                <button type="button" onClick={() => void resend()} disabled={sending}
+                  className="mt-2.5 w-full rounded-xl bg-gradient-to-r from-cyan-400 to-violet-500 py-3 text-[13px] font-black text-[#04101f] transition hover:brightness-110 disabled:opacity-50">
+                  {sending ? t('auth.expired.sending') : t('auth.expired.send')}
+                </button>
 
                 <div className="mt-2.5 flex gap-2">
                   <button type="button" onClick={() => void retry()}
-                    className="flex-1 rounded-xl border border-slate-700 bg-slate-900/70 py-2.5 text-[12px] font-bold text-slate-300 transition hover:border-cyan-400 hover:text-cyan-200">
-                    {t('auth.retry')}
-                  </button>
+                    className="flex-1 rounded-xl border border-slate-700 bg-slate-900/70 py-2.5 text-[12px] font-bold text-slate-300 transition hover:border-cyan-400 hover:text-cyan-200">{t('auth.retry')}</button>
                   <Link href="/login" onClick={close}
-                    className="flex-1 rounded-xl border border-slate-700 bg-slate-900/70 py-2.5 text-center text-[12px] font-bold text-slate-300 transition hover:border-cyan-400 hover:text-cyan-200">
-                    {t('auth.error.login')}
-                  </Link>
+                    className="flex-1 rounded-xl border border-slate-700 bg-slate-900/70 py-2.5 text-center text-[12px] font-bold text-slate-300 transition hover:border-cyan-400 hover:text-cyan-200">{t('auth.error.login')}</Link>
                 </div>
 
                 {note && <p className={cx('mt-3 text-[11.5px] font-semibold', note.startsWith('✓') ? 'text-emerald-300' : 'text-amber-300')}>{note}</p>}
