@@ -37,6 +37,9 @@ const es: Flat = {
   'faq.q7': '¿Qué pasa con los beta testers?', 'faq.a7': 'Quienes prueban la plataforma hoy tienen Plus desbloqueado. Al lanzamiento oficial mantienen condiciones especiales como agradecimiento por haber ayudado a construirlo.',
   'cta.title': 'Tu próximo proyecto empieza acá.', 'cta.desc': 'Cancelás cuando quieras. Tus archivos, siempre tuyos y siempre en tu equipo.', 'cta.year': 'Plus Anual · USD {price}', 'cta.yearSave': 'Ahorrás USD {saving}', 'cta.month': 'Plus Mensual',
   'footer.terms': 'Términos', 'footer.privacy': 'Privacidad',
+  'checkout.opening': 'Abriendo el pago…',
+  'checkout.confirming': 'Confirmando tu pago…',
+  'checkout.pending': 'El pago se está procesando. Recargá la página en un minuto.',
 };
 
 const en: Flat = {
@@ -66,6 +69,9 @@ const en: Flat = {
   'faq.q7': 'What about beta testers?', 'faq.a7': 'Anyone testing the platform today has Plus unlocked. At official launch they keep special conditions as thanks for helping build it.',
   'cta.title': 'Your next project starts here.', 'cta.desc': 'Cancel anytime. Your files, always yours and always on your device.', 'cta.year': 'Plus Annual · USD {price}', 'cta.yearSave': 'You save USD {saving}', 'cta.month': 'Plus Monthly',
   'footer.terms': 'Terms', 'footer.privacy': 'Privacy',
+  'checkout.opening': 'Opening checkout…',
+  'checkout.confirming': 'Confirming your payment…',
+  'checkout.pending': 'Your payment is processing. Reload the page in a minute.',
 };
 
 const pt: Flat = {
@@ -95,6 +101,9 @@ const pt: Flat = {
   'faq.q7': 'E os testadores do beta?', 'faq.a7': 'Quem testa a plataforma hoje tem o Plus desbloqueado. No lançamento oficial mantêm condições especiais como agradecimento por ajudar a construí-la.',
   'cta.title': 'Seu próximo projeto começa aqui.', 'cta.desc': 'Cancele quando quiser. Seus arquivos, sempre seus e sempre no seu dispositivo.', 'cta.year': 'Plus Anual · USD {price}', 'cta.yearSave': 'Você economiza USD {saving}', 'cta.month': 'Plus Mensal',
   'footer.terms': 'Termos', 'footer.privacy': 'Privacidade',
+  'checkout.opening': 'Abrindo o pagamento…',
+  'checkout.confirming': 'Confirmando seu pagamento…',
+  'checkout.pending': 'Seu pagamento está sendo processado. Recarregue a página em um minuto.',
 };
 
 const ja: Flat = {
@@ -124,6 +133,9 @@ const ja: Flat = {
   'faq.q7': 'ベータテスターはどうなりますか？', 'faq.a7': '現在テスト中の方は Plus が解放されています。正式リリース時には、制作への貢献への感謝として特別条件を維持します。',
   'cta.title': '次のプロジェクトはここから。', 'cta.desc': 'いつでもキャンセル可能。ファイルは常にあなたのもの、常に端末の中に。', 'cta.year': 'Plus 年額 · USD {price}', 'cta.yearSave': 'USD {saving} お得', 'cta.month': 'Plus 月額',
   'footer.terms': '利用規約', 'footer.privacy': 'プライバシー',
+  'checkout.opening': '決済を開いています…',
+  'checkout.confirming': 'お支払いを確認しています…',
+  'checkout.pending': '決済を処理中です。1 分後にページを再読み込みしてください。',
 };
 
 export const PLUS_DICTS = { es: nest(es), en: nest(en), pt: nest(pt), ja: nest(ja) };
