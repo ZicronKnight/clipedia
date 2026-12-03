@@ -2,6 +2,7 @@ import { STUDIO_DICTS } from './studio';
 import { PLUS_DICTS } from './plus';
 import { CONVERTER_DICTS } from './converter';
 import { AUTH_DICTS } from './auth';
+import { LEGAL_DICTS } from './legal';
 
 export const es = {
 
@@ -351,8 +352,8 @@ export const ja: Dict = {
 };
 
 export const DICTS = {
-  es: { ...es, studio: STUDIO_DICTS.es, converter: CONVERTER_DICTS.es, plus: PLUS_DICTS.es, auth: AUTH_DICTS.es },
-  en: { ...en, studio: STUDIO_DICTS.en, converter: CONVERTER_DICTS.en, plus: PLUS_DICTS.en, auth: AUTH_DICTS.en },
-  pt: { ...pt, studio: STUDIO_DICTS.pt, converter: CONVERTER_DICTS.pt, plus: PLUS_DICTS.pt, auth: AUTH_DICTS.pt },
-  ja: { ...ja, studio: STUDIO_DICTS.ja, converter: CONVERTER_DICTS.ja, plus: PLUS_DICTS.ja, auth: AUTH_DICTS.ja },
+  es: { ...es, studio: STUDIO_DICTS.es, converter: CONVERTER_DICTS.es, plus: PLUS_DICTS.es, auth: AUTH_DICTS.es, refunds: LEGAL_DICTS.es.refunds, account: LEGAL_DICTS.es.account },
+  en: { ...en, studio: STUDIO_DICTS.en, converter: CONVERTER_DICTS.en, plus: PLUS_DICTS.en, auth: AUTH_DICTS.en, refunds: LEGAL_DICTS.en.refunds, account: LEGAL_DICTS.en.account },
+  pt: { ...pt, studio: STUDIO_DICTS.pt, converter: CONVERTER_DICTS.pt, plus: PLUS_DICTS.pt, auth: AUTH_DICTS.pt, refunds: LEGAL_DICTS.pt.refunds, account: LEGAL_DICTS.pt.account },
+  ja: { ...ja, studio: STUDIO_DICTS.ja, converter: CONVERTER_DICTS.ja, plus: PLUS_DICTS.ja, auth: AUTH_DICTS.ja, refunds: LEGAL_DICTS.ja.refunds, account: LEGAL_DICTS.ja.account },
 };

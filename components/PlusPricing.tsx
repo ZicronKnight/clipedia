@@ -367,7 +367,7 @@ export default function PlusPricing() {
 
       <footer className="border-t border-white/[0.07] py-8 text-center">
         <div className="mb-3 flex flex-wrap justify-center gap-x-6 gap-y-2 px-4 text-[11px] text-slate-500">
-          {[['/', t('nav.clips')], ['/studio', t('nav.studio')], ['/conversor', t('nav.converter')], ['/terms', t('plus.footer.terms')], ['/privacy', t('plus.footer.privacy')]].map(([h, l]) => (
+          {[['/', t('nav.clips')], ['/studio', t('nav.studio')], ['/conversor', t('nav.converter')], ['/terms', t('plus.footer.terms')], ['/privacy', t('plus.footer.privacy')], ['/refunds', t('refunds.nav')]].map(([h, l]) => (
             <Link key={h} href={h} className="transition-colors hover:text-slate-200">{l}</Link>
           ))}
         </div>
