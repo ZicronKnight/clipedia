@@ -1,8 +1,8 @@
 'use client';
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase';
-import { openPlusCheckout } from '@/lib/paddle';
+import { openPlusCheckout, getPaddleError } from '@/lib/paddle';
 import { useI18n } from '@/lib/i18n';
 
 const MAIL = 'hola@clipedia.net';
@@ -12,23 +12,34 @@ const PRICE: Record<'mensual' | 'anual', string> = {
 };
 const TOKEN = process.env.NEXT_PUBLIC_PADDLE_CLIENT_TOKEN || '';
 
-type Props = {
-  plan: 'mensual' | 'anual';
-  className?: string;
-  children: React.ReactNode;
-};
+type Props = { plan: 'mensual' | 'anual'; className?: string; children: React.ReactNode };
 
 export default function PlusCheckoutButton({ plan, className, children }: Props) {
   const { t } = useI18n();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
-  const [state, setState] = useState<'idle' | 'confirming' | 'done' | 'error'>('idle');
+  const [state, setState] = useState<'idle' | 'confirming' | 'error'>('idle');
   const [msg, setMsg] = useState('');
+  const confirming = useRef(false);
 
   const configured = Boolean(PRICE[plan] && TOKEN);
-
-  // Sin configurar: comportamiento de beta intacto, ningún botón muerto.
   const mailto = `mailto:${MAIL}?subject=${encodeURIComponent(`Quiero Clipedia Plus ${plan} (beta privada)`)}`;
+
+  // Sólo corre cuando Paddle avisó checkout.completed. El acceso lo decide el servidor.
+  const confirmPayment = useCallback(async () => {
+    confirming.current = true;
+    setState('confirming');
+    const supabase = createClient();
+    for (let i = 0; i < 20; i++) {
+      await new Promise((r) => setTimeout(r, 1500));
+      const { data } = await supabase.rpc('billing_plan');
+      if (data === 'plus') { window.location.reload(); return; }
+    }
+    confirming.current = false;
+    setState('idle');
+    setBusy(false);
+    setMsg(t('plus.checkout.pending'));
+  }, [t]);
 
   const start = useCallback(async () => {
     setBusy(true); setMsg(''); setState('idle');
@@ -42,38 +53,25 @@ export default function PlusCheckoutButton({ plan, className, children }: Props)
         priceId: PRICE[plan],
         userId: user.id,
         email: user.email,
-        onClose: () => setBusy(false),
+        onCompleted: () => { void confirmPayment(); },
+        onClosed: () => { if (!confirming.current) setBusy(false); },
       });
-
-      // El acceso NO se decide acá: lo decide el webhook en el servidor.
-      // Sólo esperamos a que el estado del servidor diga 'plus'.
-      setState('confirming');
-      for (let i = 0; i < 20; i++) {
-        await new Promise((r) => setTimeout(r, 1500));
-        const { data: p } = await supabase.rpc('billing_plan');
-        if (p === 'plus') { setState('done'); window.location.reload(); return; }
-      }
-      setState('idle');
-      setMsg(t('plus.checkout.pending'));
     } catch (e: any) {
       setState('error');
-      setMsg(String(e?.message || e));
+      setMsg(getPaddleError() || String(e?.message || e));
+      setBusy(false);
     }
-    setBusy(false);
-  }, [plan, router, t]);
+  }, [plan, router, confirmPayment]);
 
-  if (!configured) {
-    return <a href={mailto} className={className}>{children}</a>;
-  }
+  if (!configured) return <a href={mailto} className={className}>{children}</a>;
 
   return (
     <>
       <button type="button" onClick={() => void start()} disabled={busy} className={className}>
-        {busy && state !== 'confirming' ? t('plus.checkout.opening') : children}
+        {state === 'confirming' ? t('plus.checkout.confirming')
+          : busy ? t('plus.checkout.opening')
+          : children}
       </button>
-      {state === 'confirming' && (
-        <p className="mt-2 text-center text-[10px] font-semibold text-cyan-300">{t('plus.checkout.confirming')}</p>
-      )}
       {msg && (
         <p className={`mt-2 text-center text-[10px] leading-4 ${state === 'error' ? 'text-rose-300' : 'text-amber-300'}`}>{msg}</p>
       )}

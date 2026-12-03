@@ -7,6 +7,8 @@ const SANDBOX = process.env.NEXT_PUBLIC_PADDLE_ENV === 'sandbox';
 
 let ready: Promise<any> | null = null;
 let lastError = '';
+let onDone: (() => void) | null = null;
+let onDismiss: (() => void) | null = null;
 
 export const getPaddleError = () => lastError;
 
@@ -23,17 +25,33 @@ export function loadPaddle(): Promise<any> {
     s.onload = () => {
       const P = window.Paddle;
       if (!P) { reject(new Error('Paddle.js no expuso global')); return; }
-      // Environment.set SIEMPRE antes de Initialize.
       if (SANDBOX) P.Environment.set('sandbox');
       P.Initialize({
         token: TOKEN,
         eventCallback: (ev: any) => {
-          const name = ev?.name || '';
-          if (String(name).includes('error')) {
-            lastError = ev?.data?.errors?.[0]?.detail
-              || ev?.data?.message
-              || JSON.stringify(ev?.data || {});
-            console.error('[Paddle evento]', name, ev?.data);
+          const name = String(ev?.name || ev?.type || '');
+
+          if (name.includes('error')) {
+            const d = ev?.data ?? ev?.detail ?? ev;
+            lastError =
+              d?.errors?.[0]?.detail || d?.errors?.[0]?.code ||
+              d?.message || d?.error ||
+              (typeof d === 'string' ? d : '') || JSON.stringify(ev ?? {});
+            console.error('[Paddle evento]', name, ev);
+            return;
+          }
+
+          // El pago terminó RECIÉN acá. Antes de este evento no hay nada que confirmar.
+          if (name === 'checkout.completed') {
+            const f = onDone; onDone = null; onDismiss = null;
+            f?.();
+            return;
+          }
+          if (name === 'checkout.closed' || name === 'checkout.updated') {
+            if (name === 'checkout.closed') {
+              const f = onDismiss; onDismiss = null; onDone = null;
+              f?.();
+            }
           }
         },
       });
@@ -50,14 +68,16 @@ export type CheckoutArgs = {
   priceId: string;
   userId: string;
   email?: string | null;
-  onClose?: () => void;
+  onCompleted?: () => void;
+  onClosed?: () => void;
 };
 
-export async function openPlusCheckout({ priceId, userId, email, onClose }: CheckoutArgs) {
+export async function openPlusCheckout({ priceId, userId, email, onCompleted, onClosed }: CheckoutArgs) {
   const P = await loadPaddle();
   lastError = '';
+  onDone = onCompleted ?? null;
+  onDismiss = onClosed ?? null;
 
-  // successUrl sólo en HTTPS: Paddle rechaza orígenes insegos como localhost.
   const secure = window.location.protocol === 'https:';
   const settings: Record<string, unknown> = { theme: 'dark', displayMode: 'overlay', allowLogout: false };
   if (secure) settings.successUrl = `${window.location.origin}/plus?checkout=done`;
@@ -67,6 +87,5 @@ export async function openPlusCheckout({ priceId, userId, email, onClose }: Chec
     customData: { user_id: userId },
     ...(email ? { customer: { email } } : {}),
     settings,
-    ...(onClose ? { onClose } : {}),
   });
 }
