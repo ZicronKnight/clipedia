@@ -23,11 +23,11 @@ const ok = [], bad = [], warn = [];
 
 /* ── 1 · Qué clase de credencial es el token ── */
 if (!TOKEN) bad.push('NEXT_PUBLIC_PADDLE_CLIENT_TOKEN está VACÍA');
-else if (TOKEN.startsWith('pdl_apikey_')) bad.push('el token es una API KEY (pdl_apikey_) — Paddle.js necesita un CLIENT-SIDE TOKEN');
+else if (/apikey/i.test(TOKEN)) bad.push('el token es una API KEY (pdl_apikey_) — Paddle.js necesita un CLIENT-SIDE TOKEN');
 else if (TOKEN.startsWith('pdl_ntfset_')) bad.push('el token es el WEBHOOK SECRET (pdl_ntfset_) — credencial equivocada');
 else if (TOKEN.startsWith('test_')) ok.push('client-side token de SANDBOX (test_…) ✓');
 else if (TOKEN.startsWith('live_')) warn.push('client-side token de LIVE (live_…) — no sirve para sandbox');
-else bad.push('el token no tiene prefijo conocido (test_ / live_). Valor actual empieza con: ' + TOKEN.slice(0, 12) + '…');
+else warn.push('token con formato no reconocido (empieza con ' + TOKEN.slice(0, 12) + '…). Si Paddle lo emitió como client-side token, sirve; si no, revisá la sección Client-side tokens.');
 
 /* ── 2 · Entorno declarado ── */
 if (!ENVV) bad.push('NEXT_PUBLIC_PADDLE_ENV está VACÍA → Paddle.js apunta a LIVE por defecto');
