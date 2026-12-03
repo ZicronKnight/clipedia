@@ -117,6 +117,14 @@ export function usePlan() {
       try {
         const { data: sub } = await supabase.from('subscriptions').select('plan,status').eq('user_id', uid).single();
         if (sub && sub.plan === 'plus' && sub.status === 'active') plan = 'plus';
+
+      // Paddle · fuente de verdad actual. La lógica de estados (active/trialing/
+      // past_due + current_period_end) vive en la función SQL billing_plan():
+      // una sola verdad para el gate del editor y para el botón de checkout.
+      if (plan !== 'plus') {
+        const { data: bp } = await supabase.rpc('billing_plan');
+        if (bp === 'plus') plan = 'plus';
+      }
       } catch {}
     }
 
