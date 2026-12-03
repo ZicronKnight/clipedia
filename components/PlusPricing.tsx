@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useI18n } from '@/lib/i18n';
+import PlusCheckoutButton from '@/components/PlusCheckoutButton';
 
 /* ═══════════════════════════════════════════════════════════════
    CHECKOUT · pegá acá las URLs reales cuando conectes la pasarela.
@@ -213,7 +214,7 @@ export default function PlusPricing() {
             <ul className="flex-1 space-y-3.5">
               {plusFeatures.map((f) => <li key={f} className="flex items-center gap-3 text-[12px] text-slate-200"><span className="text-violet-300">{subtleIcon('check')}</span>{f}</li>)}
             </ul>
-            <a href={ctaHref('anual')} className="mt-7 block rounded-full bg-gradient-to-r from-[#6256d9] to-[#5146c8] px-4 py-3 text-center text-[12px] font-semibold text-white shadow-[0_5px_22px_rgba(81,70,200,.24)] transition hover:brightness-110">{t('plus.year.cta')}</a>
+            <PlusCheckoutButton plan="anual" className="mt-7 block rounded-full bg-gradient-to-r from-[#6256d9] to-[#5146c8] px-4 py-3 text-center text-[12px] font-semibold text-white shadow-[0_5px_22px_rgba(81,70,200,.24)] transition hover:brightness-110">{t('plus.year.cta')}</PlusCheckoutButton>
             <p className="mt-3 text-center text-[10px] text-slate-500">{t('plus.year.foot', { price: usd(PRICE_YEAR), saving: usd(YEAR_SAVING) })}</p>
           </article>
 
@@ -228,7 +229,7 @@ export default function PlusPricing() {
             <ul className="flex-1 space-y-3.5">
               {plusFeatures.map((f) => <li key={f} className="flex items-center gap-3 text-[12px] text-slate-300"><span className="text-violet-300">{subtleIcon('check')}</span>{f}</li>)}
             </ul>
-            <a href={ctaHref('mensual')} className="mt-7 block rounded-full border border-violet-300/30 bg-violet-400/[0.08] px-4 py-3 text-center text-[12px] font-medium text-violet-100 transition hover:border-violet-300/55 hover:bg-violet-400/[0.14]">{t('plus.month.cta')}</a>
+            <PlusCheckoutButton plan="mensual" className="mt-7 block rounded-full border border-violet-300/30 bg-violet-400/[0.08] px-4 py-3 text-center text-[12px] font-medium text-violet-100 transition hover:border-violet-300/55 hover:bg-violet-400/[0.14]">{t('plus.month.cta')}</PlusCheckoutButton>
             <p className="mt-3 text-center text-[10px] text-slate-500">{t('plus.month.foot')}</p>
           </article>
         </div>
@@ -355,11 +356,11 @@ export default function PlusPricing() {
             <p className="mt-2 text-[12px] text-slate-400">{t('plus.cta.desc')}</p>
           </div>
           <div className="flex flex-wrap items-stretch justify-center gap-2">
-            <a href={ctaHref('anual')} className="rounded-full bg-[#5b50cf] px-5 py-2.5 text-center text-[11px] font-semibold text-white transition hover:bg-[#6a5fe0]">
+            <PlusCheckoutButton plan="anual" className="rounded-full bg-[#5b50cf] px-5 py-2.5 text-center text-[11px] font-semibold text-white transition hover:bg-[#6a5fe0]">
               <span className="block">{t('plus.cta.year', { price: usd(PRICE_YEAR) })}</span>
               <span className="mt-0.5 block text-[10px] font-medium text-emerald-200">{t('plus.cta.yearSave', { saving: usd(YEAR_SAVING) })}</span>
-            </a>
-            <a href={ctaHref('mensual')} className="flex items-center rounded-full border border-white/[0.12] bg-white/[0.04] px-5 py-3 text-[11px] font-medium text-slate-200 transition hover:bg-white/[0.08]">{t('plus.cta.month')}</a>
+            </PlusCheckoutButton>
+            <PlusCheckoutButton plan="mensual" className="flex items-center rounded-full border border-white/[0.12] bg-white/[0.04] px-5 py-3 text-[11px] font-medium text-slate-200 transition hover:bg-white/[0.08]">{t('plus.cta.month')}</PlusCheckoutButton>
           </div>
         </div>
       </section>
