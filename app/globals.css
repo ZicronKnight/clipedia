@@ -17,3 +17,8 @@ body {
   background: #06b6d4;
   color: #000;
 }
+
+/* Nada puede estirar el documento hacia los costados.
+   clip (no hidden) preserva position:sticky del header y de los filtros. */
+html, body { overflow-x: clip; }
+@supports not (overflow-x: clip) { html { overflow-x: hidden; } }

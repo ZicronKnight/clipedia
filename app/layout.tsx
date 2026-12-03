@@ -1,6 +1,10 @@
 import type { Metadata } from "next";
+import { headers } from 'next/headers';
+import { HTML_LANG, isLocale } from '@/lib/i18n/routes';
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import SiteHeader from '@/components/SiteHeader';
+import { I18nProvider } from '@/lib/i18n';
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -17,10 +21,14 @@ export const metadata: Metadata = {
   description: "Editor de video 100% privado en tu navegador. Tus archivos nunca salen de tu computadora.",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  const h = await headers();
+  const raw = h.get('x-clipedia-locale') || 'es';
+  const locale = isLocale(raw) ? raw : 'es';
+  const lang = HTML_LANG[locale];
   return (
     <html
-      lang="es"
+      lang={lang}
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <head>
@@ -29,7 +37,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           rel="stylesheet"
         />
       </head>
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        <I18nProvider>
+        <SiteHeader />{children}        </I18nProvider>
+      </body>
     </html>
   );
 }

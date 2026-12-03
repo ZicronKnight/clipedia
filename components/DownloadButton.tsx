@@ -1,7 +1,8 @@
 'use client';
-
 import { useState } from 'react';
 import { createClient } from '@/lib/supabase';
+import { useI18n } from '@/lib/i18n';
+import { FREE_HD_DOWNLOADS_PER_DAY } from '@/lib/plan';
 
 type Props = {
   clipId: string;
@@ -11,20 +12,22 @@ type Props = {
   uhdPath?: string | null;
 };
 
-const MSGS: Record<string, string> = {
-  auth: 'Iniciá sesión o creá una cuenta gratis para descargar.',
-  plus: 'Esta calidad es exclusiva de Clipedia Plus. ¡Conocelo arriba!',
-  quota: 'Llegaste a las 10 descargas gratis del mes. ¡Pasate a Plus para seguir sin límites!',
-  missing: 'Este clip todavía no tiene esa calidad disponible.',
-  'not-found': 'Clip no encontrado.',
-  'bad-quality': 'Calidad no válida.',
-  server: 'Error del servidor. Probá de nuevo en unos segundos.',
-};
+const cx = (...p: (string | false | null | undefined)[]) => p.filter(Boolean).join(' ');
 
 export default function DownloadButton({ clipId, clipTitle }: Props) {
   const supabase = createClient();
+  const { t } = useI18n();
   const [working, setWorking] = useState<'720p' | '1080p' | '4k' | null>(null);
   const [msg, setMsg] = useState('');
+  const MAX = FREE_HD_DOWNLOADS_PER_DAY;
+
+  function resFromPath(p?: string | null): string {
+    if (!p) return '';
+    const s = String(p).toLowerCase();
+    if (/-4k[.-]|-2160p[.-]/.test(s)) return '4K';
+    const m = s.match(/-(\d{3,4})p[.-]/);
+    return m ? m[1] + 'p' : '';
+  }
 
   async function handle(quality: '720p' | '1080p' | '4k') {
     setWorking(quality);
@@ -32,22 +35,28 @@ export default function DownloadButton({ clipId, clipTitle }: Props) {
     const { data: { session } } = await supabase.auth.getSession();
     if (!session) {
       window.dispatchEvent(new Event('clipedia:login'));
-      setMsg(MSGS.auth);
+      setMsg(t('download.needAccount', { n: MAX }));
       setWorking(null);
       return;
     }
     try {
       const res = await fetch('/api/download', {
         method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          authorization: `Bearer ${session.access_token}`,
-        },
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${session.access_token}` },
         body: JSON.stringify({ clipId, quality }),
       });
       const body = await res.json();
       if (!res.ok || !body.url) {
-        setMsg(MSGS[body.error] || MSGS.server);
+        const code = String(body?.error || '');
+        const map: Record<string, string> = {
+          auth: t('download.needAccount', { n: MAX }),
+          plus: t('download.plusOnly'),
+          quota: t('download.quotaSpent'),
+          missing: t('download.noAsset'),
+          'not-found': t('download.noAsset'),
+          'bad-quality': t('download.noAsset'),
+        };
+        setMsg(map[code] || t('gallery.supabaseError') + ' ' + (code || 'server'));
         setWorking(null);
         return;
       }
@@ -57,38 +66,50 @@ export default function DownloadButton({ clipId, clipTitle }: Props) {
       document.body.appendChild(a);
       a.click();
       a.remove();
+      setMsg(t('download.started'));
     } catch {
-      setMsg(MSGS.server);
+      setMsg(t('download.openedTab'));
     }
     setWorking(null);
   }
+
+  const freeRes = resFromPath(arguments[0]?.freePath) || '720p';
 
   return (
     <div className="space-y-2">
       <button
         onClick={() => handle('720p')}
         disabled={working !== null}
-        className="w-full rounded-lg bg-gradient-to-r from-cyan-500 to-violet-500 py-2 font-bold text-black transition-transform hover:scale-105 disabled:opacity-50"
+        className="w-full rounded-lg bg-gradient-to-r from-cyan-500 to-violet-500 py-2 text-[13px] font-black text-[#04101f] transition hover:brightness-110 active:scale-[0.99] disabled:opacity-50"
       >
-        {working === '720p' ? 'Preparando...' : 'Descargar 720p gratis'}
+        {working === '720p' ? t('download.preparing') : t('download.free', { res: freeRes })}
       </button>
       <div className="grid grid-cols-2 gap-2">
         <button
           onClick={() => handle('1080p')}
           disabled={working !== null}
-          className="rounded-lg bg-slate-700 py-1.5 text-xs font-bold text-slate-200 hover:bg-slate-600 disabled:opacity-50"
+          title={t('download.tipHd')}
+          className="rounded-lg border border-cyan-400/40 bg-cyan-500/10 py-1.5 text-[11px] font-black text-cyan-200 transition hover:bg-cyan-500/20 disabled:opacity-50"
         >
-          {working === '1080p' ? '...' : '1080p 🔒 Plus'}
+          {working === '1080p' ? '…' : t('download.hd')}
         </button>
         <button
           onClick={() => handle('4k')}
           disabled={working !== null}
-          className="rounded-lg bg-slate-700 py-1.5 text-xs font-bold text-slate-200 hover:bg-slate-600 disabled:opacity-50"
+          title={t('download.tipUhd')}
+          className="rounded-lg border border-violet-400/40 bg-violet-500/10 py-1.5 text-[11px] font-black text-violet-200 transition hover:bg-violet-500/20 disabled:opacity-50"
         >
-          {working === '4k' ? '...' : '4K 🔒 Plus'}
+          {working === '4k' ? '…' : t('download.uhd')}
         </button>
       </div>
-      {msg && <p className="text-center text-[11px] text-amber-300">{msg}</p>}
+      <p className="text-center text-[10px] leading-relaxed text-slate-500">
+        {t('download.policy', { n: MAX })}
+      </p>
+      {msg && (
+        <p className={cx('text-center text-[11px] font-semibold', msg.startsWith('✓') ? 'text-emerald-300' : 'text-amber-300')}>
+          {msg}
+        </p>
+      )}
     </div>
   );
 }

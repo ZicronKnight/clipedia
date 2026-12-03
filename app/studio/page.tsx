@@ -1,12 +1,8 @@
 import Link from 'next/link';
+import { buildMetadata } from '@/lib/i18n/routes';
 import Studio from '@/components/studio/Studio';
 
-export const metadata = {
-  title: 'Clipedia Studio — Editor de video en el navegador',
-  description: 'Editá, recortá y exportá videos 4K sin subir nada: todo ocurre en tu pestaña.',
-};
-
-export default function StudioPage() {
+export const metadata = buildMetadata('es', 'studio');export default function StudioPage() {
   return (
     <main className="flex min-h-dvh flex-col bg-slate-950 text-white">
       <header className="z-40 shrink-0 border-b border-slate-800/50 bg-slate-950/80 backdrop-blur-xl">

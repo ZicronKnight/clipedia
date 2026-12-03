@@ -10,6 +10,9 @@ import { computeChunkBoundaries } from './chunkedExport';
 import { CommentStudioModal } from './commentStudio';
 import { MediaLibraryModal, SfxResult, StickerResult } from './mediaLibrary';
 import { AnimPicker } from './AnimPicker';
+import { useI18n } from '@/lib/i18n';
+import { usePlan, limitFor } from '@/lib/plan';
+import { SubtitleStudioModal, type SubtitleStudioStyle, type SubtitleStudioTarget } from './SubtitleStudioPlus';
 
 
 type TransitionType =
@@ -130,6 +133,7 @@ const MEDIA_ANIM_IN_KEYS: OverlayAnim[] = (Object.keys(ANIM_IN_LABELS) as Overla
 const MEDIA_ANIM_OUT_KEYS: OverlayAnimOut[] = Object.keys(ANIM_OUT_LABELS) as OverlayAnimOut[];
 type OverlayShape = 'none' | 'round' | 'circle';
 type SubtitleStyle = 'static' | 'karaoke-color' | 'karaoke-box' | 'single-word';
+type SubtitleEffect = 'none' | 'typewriter' | 'bounce' | 'float' | 'flicker' | 'rise';
 type WordTiming = { word: string; start: number; end: number };
 type VideoOverlay = {
 id: string; assetId: string; name: string; url: string;
@@ -147,6 +151,7 @@ type TextOverlay = {
   color: string; fadeIn: number; fadeOut: number; outline?: boolean;
   kind?: 'texto' | 'subtitulo'; laneId?: string; animIn?: OverlayAnim; animInDur?: number; animOut?: OverlayAnimOut; animOutDur?: number;
   subStyle?: SubtitleStyle; highlightColor?: string; words?: WordTiming[];
+  subtitleEffect?: SubtitleEffect; subtitleEffectDur?: number;
   shadow?: boolean; shadowColor?: string; shadowOpacity?: number; shadowX?: number; shadowY?: number;
 };
 type AudioTrack = {
@@ -175,7 +180,6 @@ type ExportSettings = {
 };
 type ExportProgress = { phase: 'preparing' | 'rendering' | 'packaging' | 'done'; percent: number; speed: number } | null;
 
-const BETA_PLUS_UNLOCK = true;
 const DEFAULT_PPS = 60;
 const MIN_PPS = 12;
 const MAX_PPS = 300;
@@ -289,7 +293,7 @@ const RATIO_PRESETS: Record<AspectRatio, { w: number; h: number; label: string }
 const RESOLUTION_PRESETS: Record<Resolution, { factor: number; plus: boolean; label: string }> = {
   '480p': { factor: 480 / 1080, plus: false, label: '480p (SD)' },
   '720p': { factor: 720 / 1080, plus: false, label: '720p (HD)' },
-  '1080p': { factor: 1.0, plus: true, label: '1080p (Full HD)' },
+  '1080p': { factor: 1.0, plus: false, label: '1080p (Full HD)' },
   '4K': { factor: 2.0, plus: true, label: '4K (Ultra HD)' },
 };
 const FORMAT_PRESETS: Record<ExportFormat, { video: string; audio: string; ext: string; label: string }> = {
@@ -385,6 +389,24 @@ function clamp(v: number, min: number, max: number) { return Math.min(Math.max(v
 // Convención de paridad: los slides recorren EXACTAMENTE un canvas de distancia
 // (refW/refH), igual en el preview que (en la Etapa 2) en las expresiones FFmpeg.
 // Easing smoothstep: suave al arranque y al freno, sin rebotes raros.
+function subtitleEffectOffsets(a: { subtitleEffect?: SubtitleEffect; subtitleEffectDur?: number; start: number }, t: number, refH: number): { dy: number; scale: number; alpha: number } {
+  const local = Math.max(0, t - a.start);
+  const dur = Math.max(0.18, a.subtitleEffectDur ?? 0.8);
+  switch (a.subtitleEffect) {
+    case 'bounce': {
+      const p = clamp(local / dur, 0, 1);
+      return { dy: -Math.abs(Math.sin(p * Math.PI * 3)) * (refH * 0.018) * (1 - p), scale: 1, alpha: 1 };
+    }
+    case 'float': return { dy: Math.sin(local * 4.2) * (refH * 0.006), scale: 1, alpha: 1 };
+    case 'flicker': return { dy: 0, scale: 1, alpha: 0.78 + 0.22 * Math.abs(Math.sin(local * 18)) };
+    case 'rise': {
+      const p = clamp(local / dur, 0, 1); const ease = p * p * (3 - 2 * p);
+      return { dy: (1 - ease) * (refH * 0.035), scale: 1, alpha: ease };
+    }
+    default: return { dy: 0, scale: 1, alpha: 1 };
+  }
+}
+
 function animOffsets(a: { animIn?: OverlayAnim; animInDur?: number; animOut?: OverlayAnimOut; animOutDur?: number; start: number; end: number }, t: number, refW: number, refH: number): { dx: number; dy: number; f: number; alphaMul: number } {
   const smooth = (p: number) => p * p * (3 - 2 * p);
   const di = Math.max(0.05, a.animInDur ?? 0.5);
@@ -688,6 +710,12 @@ function buildTextChainFF(
 ): { chain: string; outLabel: string } {
   const style: SubtitleStyle = txt.subStyle || 'static';
   const anT = animExprFF(txt, S, E, refW, refH);
+  const effectDur = Math.max(0.18, txt.subtitleEffectDur ?? 0.8);
+  const effectP = `clip((t-${S.toFixed(6)})/${effectDur.toFixed(6)},0,1)`;
+  if (txt.subtitleEffect === 'bounce') anT.dy = `${anT.dy}+(-abs(sin(${effectP}*9.424778))*${(refH * 0.018).toFixed(2)}*(1-${effectP}))`;
+  if (txt.subtitleEffect === 'float') anT.dy = `${anT.dy}+(sin((t-${S.toFixed(6)})*4.2)*${(refH * 0.006).toFixed(2)})`;
+  if (txt.subtitleEffect === 'rise') { anT.dy = `${anT.dy}+((1-(${effectP}*${effectP}*(3-2*${effectP})))*${(refH * 0.035).toFixed(2)})`; anT.alpha = anT.alpha ? `(${anT.alpha})*(${effectP}*${effectP}*(3-2*${effectP}))` : `${effectP}*${effectP}*(3-2*${effectP})`; }
+  if (txt.subtitleEffect === 'flicker') anT.alpha = anT.alpha ? `(${anT.alpha})*(0.78+0.22*abs(sin((t-${S.toFixed(6)})*18)))` : `(0.78+0.22*abs(sin((t-${S.toFixed(6)})*18)))`;
   let baseAlpha = '1';
   if (txt.fadeIn > 0 && txt.fadeOut > 0) baseAlpha = `max(0,min(1,min((t-${S.toFixed(6)})/${txt.fadeIn},(${E.toFixed(6)}-t)/${txt.fadeOut})))`;
   else if (txt.fadeIn > 0) baseAlpha = `max(0,min(1,(t-${S.toFixed(6)})/${txt.fadeIn}))`;
@@ -737,27 +765,41 @@ function buildTextChainFF(
   };
 
   if (style === 'static') {
-    if (txt.animIn === 'typewriter' && txt.text.trim().length > 1) {
+    if ((txt.animIn === 'typewriter' || txt.subtitleEffect === 'typewriter') && txt.text.trim().length > 1) {
       const fullText = txt.text;
-      const inDur = Math.min(Math.max(0.1, txt.animInDur ?? 0.6), Math.max(0.1, E - S));
-      const steps = Math.min(fullText.length, 18);
-      let cur = inLabel;
-      let chain = '';
+      // El efecto nuevo tiene su propia duración; animInDur pertenece a las
+      // animaciones clásicas de entrada. Limitar las etapas evita crear una
+      // cadena enorme de filtros drawtext en FFmpeg.wasm (especialmente en HD).
+      const requestedDur = txt.subtitleEffect === 'typewriter'
+        ? (txt.subtitleEffectDur ?? 0.8)
+        : (txt.animInDur ?? 0.6);
+      const inDur = Math.min(Math.max(0.1, requestedDur), Math.max(0.1, E - S));
+      const steps = Math.min(fullText.length, 8);
+      // Cada estado del texto se dibuja sobre una copia limpia del fotograma
+      // original. Encadenar drawtext directamente acumula los textos anteriores
+      // porque un filtro deshabilitado no borra lo que ya dibujó el anterior.
+      const splitLabels = [`${outPrefix}_twbase`, ...Array.from({ length: steps }, (_, i) => `${outPrefix}_twsrc${i + 1}`)];
+      let chain = `[${inLabel}]split=${steps + 1}${splitLabels.map((label) => `[${label}]`).join('')};`;
+      let composed = splitLabels[0];
+      const shadow = txt.shadow
+        ? `:shadowcolor=${(txt.shadowColor || '#000000').replace('#', '0x')}@${clamp(txt.shadowOpacity ?? 0.8, 0.05, 1).toFixed(2)}:shadowx=${Math.round(txt.shadowX ?? 2)}:shadowy=${Math.round(txt.shadowY ?? 2)}`
+        : '';
       for (let s = 1; s <= steps; s++) {
         const charCount = s === steps ? fullText.length : Math.max(1, Math.round((s / steps) * fullText.length));
         const subStr = fullText.slice(0, charCount);
         const t0 = S + ((s - 1) / steps) * inDur;
         const t1 = s === steps ? E : S + (s / steps) * inDur;
-        if (t1 <= t0) continue;
         const escSub = escDrawtext(subStr);
-        const sh = emitShadowLayers(cur, escSub, txt.x, txt.y, txt.size, t0, t1);
-        chain += sh.chain;
-        cur = sh.outLbl;
+        const drawn = `${outPrefix}_twdraw${s}`;
         const nxt = s === steps ? `${outPrefix}_out` : `${outPrefix}_tw${s}`;
-        chain += `[${cur}]drawtext=text='${escSub}':x='${txt.x}-text_w/2+(${anT.dx})':y='${txt.y}-text_h/2+(${anT.dy})':fontsize=${txt.size}:fontcolor=${baseColor}:fontfile=${fontFile}${outline}${alphaExpr}:enable='between(t,${t0.toFixed(6)},${t1.toFixed(6)})'[${nxt}];`;
-        cur = nxt;
+        const active = s === steps
+          ? `gte(t,${t0.toFixed(6)})*lte(t,${t1.toFixed(6)})`
+          : `gte(t,${t0.toFixed(6)})*lt(t,${t1.toFixed(6)})`;
+        chain += `[${splitLabels[s]}]drawtext=text='${escSub}':x='${txt.x}-text_w/2+(${anT.dx})':y='${txt.y}-text_h/2+(${anT.dy})':fontsize=${txt.size}:fontcolor=${baseColor}:fontfile=${fontFile}${outline}${shadow}${alphaExpr}[${drawn}];`;
+        chain += `[${composed}][${drawn}]overlay=eof_action=pass:enable='${active}'[${nxt}];`;
+        composed = nxt;
       }
-      return { chain, outLabel: cur };
+      return { chain, outLabel: composed };
     }
     const escFull = escDrawtext(txt.text);
     const sh = emitShadowLayers(inLabel, escFull, txt.x, txt.y, txt.size, S, E);
@@ -1207,7 +1249,7 @@ async function captureFilmstrip(url: string, duration: number): Promise<string[]
 }
 
 type TrimDrag = { id: string; edge: 'start' | 'end'; startX: number; origStart: number; origEnd: number };
-type MoveDrag = { id: string; startX: number; active: boolean };
+type MoveDrag = { id: string; startX: number; active: boolean; groupIds: string[] };
 type OverlayDragItem = { id: string; type: 'text' | 'image' | 'audio' | 'video'; origStart: number; origEnd: number; origDuration?: number; origOffset?: number; origKind?: 'texto' | 'subtitulo'; origLaneId?: string };
 type OverlayTimeDrag = { id: string; type: 'text' | 'image' | 'audio' | 'video'; mode: 'move' | 'start' | 'end' | 'lane'; startX: number; origStart: number; origEnd: number; origDuration?: number; origOffset?: number; group?: OverlayDragItem[] };
 type PanDrag = { id: string; startX: number; startY: number; origX: number; origY: number };
@@ -1228,6 +1270,7 @@ function loadFFmpegLib(): Promise<any> {
 }
 
 function cx(...parts: (string | false | null | undefined)[]) { return parts.filter(Boolean).join(' '); }
+function resolutionPlusTitle(res: string) { return res + ' es exclusivo de Clipedia Plus'; }
 function IconPropsInspector({ className }: { className?: string }) { return (<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true"><path d="M4 6h8M16 6h4M4 12h2M10 12h10M4 18h7M15 18h5" /><circle cx="14" cy="6" r="2" /><circle cx="8" cy="12" r="2" /><circle cx="13" cy="18" r="2" /></svg>); }
 function IconPropsPalette({ className }: { className?: string }) { return (<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true"><path d="M12 21a9 9 0 1 1 9-9c0 2-1.5 3-3 3h-2a2 2 0 0 0-2 2c0 1 .5 1.5.5 2.5S13.5 21 12 21Z" /><circle cx="7.5" cy="11.5" r="1" /><circle cx="10.5" cy="7.5" r="1" /><circle cx="14.5" cy="7.5" r="1" /><circle cx="17" cy="11" r="1" /></svg>); }
 function IconPropsWand({ className }: { className?: string }) { return (<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true"><path d="m14 6 4 4L7 21l-4-4L14 6Z" /><path d="m14 6 2-2 4 4-2 2" /><path d="M5 3v4M3 5h4M19 3v4M17 5h4" /></svg>); }
@@ -1366,6 +1409,7 @@ function ClipFilmstrip({ clip }: { clip: Clip }) {
 }
 
 function TransitionPickerModal({ clip, onCancel, onApply }: { clip: Clip; onCancel: () => void; onApply: (type: TransitionType, duration: number) => void }) {
+  const { t } = useI18n();
   const [picked, setPicked] = useState<TransitionType>(clip.transition?.type ?? 'none');
   const [dur, setDur] = useState<number>(clip.transition?.duration || 0.5);
   const [missing, setMissing] = useState<string[]>([]);
@@ -1391,24 +1435,24 @@ function TransitionPickerModal({ clip, onCancel, onApply }: { clip: Clip; onCanc
           <button onClick={onCancel} className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-800 hover:text-white" title="Cerrar">✕</button>
         </div>
         <div ref={gridRef} className="grid flex-1 grid-cols-2 gap-3 overflow-y-auto p-3 sm:grid-cols-3">
-          {TRANSITION_TYPES.map((t) => {
-            const isPicked = picked === t.id;
-            const noVideo = missing.includes(t.id);
+          {TRANSITION_TYPES.map((tr) => {
+            const isPicked = picked === tr.id;
+            const noVideo = missing.includes(tr.id);
             return (
-              <button key={t.id} onClick={() => setPicked(t.id)}
+              <button key={tr.id} onClick={() => setPicked(tr.id)}
                 onMouseEnter={(e) => { const v = e.currentTarget.querySelector('video'); if (v) v.play().catch(() => {}); }}
-                onMouseLeave={(e) => { const v = e.currentTarget.querySelector('video'); if (v && picked !== t.id) { v.pause(); v.currentTime = 0; } }}
+                onMouseLeave={(e) => { const v = e.currentTarget.querySelector('video'); if (v && picked !== tr.id) { v.pause(); v.currentTime = 0; } }}
                 className="group flex flex-col gap-1.5 outline-none">
                 <div className={`relative overflow-hidden rounded-lg border-2 transition-all ${isPicked ? 'border-slate-200/90 shadow-lg shadow-slate-200/20 ring-2 ring-slate-200/40' : 'border-slate-700/60 group-hover:border-slate-500'}`}>
                   {noVideo ? (
-                    <div className="flex aspect-video w-full items-center justify-center bg-gradient-to-br from-slate-800 to-slate-900 text-2xl">{t.icon}</div>
+                    <div className="flex aspect-video w-full items-center justify-center bg-gradient-to-br from-slate-800 to-slate-900 text-2xl">{tr.icon}</div>
                   ) : (
-                    <video data-tid={t.id} src={`/transitions/${t.id}.mp4`} muted loop playsInline preload="metadata"
-                      onError={() => setMissing((m) => (m.includes(t.id) ? m : [...m, t.id]))}
+                    <video data-tid={tr.id} src={`/transitions/${tr.id}.mp4`} muted loop playsInline preload="metadata"
+                      onError={() => setMissing((m) => (m.includes(tr.id) ? m : [...m, tr.id]))}
                       className="aspect-video w-full object-cover" />
                   )}
                 </div>
-                <span className={`truncate text-center text-[11px] font-semibold ${isPicked ? 'text-cyan-300' : 'text-slate-400 group-hover:text-slate-200'}`}>{t.label}</span>
+                <span className={`truncate text-center text-[11px] font-semibold ${isPicked ? 'text-cyan-300' : 'text-slate-400 group-hover:text-slate-200'}`}>{t('studio.trans.' + tr.id)}</span>
               </button>
             );
           })}
@@ -1424,8 +1468,8 @@ function TransitionPickerModal({ clip, onCancel, onApply }: { clip: Clip; onCanc
               className="w-full accent-cyan-400 disabled:opacity-40" />
           </div>
           <div className="flex gap-2">
-            <button onClick={onCancel} className="flex-1 rounded-xl border border-slate-700 bg-slate-900 px-4 py-2.5 text-sm font-bold text-slate-200 transition-colors hover:border-slate-500">Cancelar</button>
-            <button onClick={() => onApply(picked, picked === 'none' ? 0 : dur)} className="flex-1 rounded-xl bg-gradient-to-r from-cyan-400 to-violet-500 px-4 py-2.5 text-sm font-black text-white transition-transform hover:scale-[1.02] active:scale-95">Aceptar</button>
+            <button onClick={onCancel} className="flex-1 rounded-xl border border-slate-700 bg-slate-900 px-4 py-2.5 text-sm font-bold text-slate-200 transition-colors hover:border-slate-500">{t('studio.actions.cancel')}</button>
+            <button onClick={() => onApply(picked, picked === 'none' ? 0 : dur)} className="flex-1 rounded-xl bg-gradient-to-r from-cyan-400 to-violet-500 px-4 py-2.5 text-sm font-black text-white transition-transform hover:scale-[1.02] active:scale-95">{t('studio.modal.accept')}</button>
           </div>
         </div>
       </div>
@@ -1476,7 +1520,7 @@ return (
 <div className="fixed inset-0 z-[160] flex items-center justify-center bg-black/70 p-3 backdrop-blur-sm" onClick={onCancel}>
 <div className="flex max-h-[88vh] w-[min(94vw,32rem)] flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl shadow-fuchsia-500/10" onClick={(e) => e.stopPropagation()}>
 <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
-<h2 className="text-sm font-black text-white">🎙 Subtítulos automáticos</h2>
+<h2 className="text-sm font-black text-white">{t('studio.subs.autoTitle')}</h2>
 <button onClick={onCancel} className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-800 hover:text-white" title="Cerrar">✕</button>
 </div>
 <div className="space-y-3 overflow-y-auto p-4">
@@ -1495,25 +1539,25 @@ className={`relative rounded-xl border p-2.5 text-left transition ${sel ? 'borde
 <div className="mt-0.5 text-[10px] text-amber-300">{'★'.repeat(m.stars)}{'☆'.repeat(5 - m.stars)}</div>
 <p className="mt-1 text-[10px] leading-snug text-slate-400">{m.desc}</p>
 <p className="mt-1 text-[10px] font-semibold text-slate-300">{downloaded.includes(m.id) ? '✓ ya en tu equipo' : `↓ ~${m.mb} MB`} · {f >= 999 ? '—' : fmtEst(e)}</p>
-{m.plus && !isPlus && <p className="mt-0.5 text-[9px] text-slate-500">Requiere Clipedia Plus</p>}
-{isMobile && f >= 999 && <p className="mt-0.5 text-[9px] text-slate-500">En el celular: usalo desde la PC</p>}
+{m.plus && !isPlus && <p className="mt-0.5 text-[9px] text-slate-500">{t('studio.subs.needsPlus')}</p>}
+{isMobile && f >= 999 && <p className="mt-0.5 text-[9px] text-slate-500">{t('studio.subs.mobileOnly')}</p>}
 </button>
 );
 })}
 </div>
 {isPlus && (<p className="text-[10px] text-amber-200">🎁 Beta privada: modelos Plus desbloqueados temporalmente.</p>)}
-<label className="block text-xs font-semibold text-slate-300">Idioma del audio
+<label className="block text-xs font-semibold text-slate-300">{t('studio.subs.lang')}
 <select value={lang} onChange={(e) => setLang(e.target.value as AsrLanguage)} className="mt-1 w-full rounded-lg bg-slate-800 px-2 py-2 text-sm text-slate-200 outline-none focus:ring-2 focus:ring-fuchsia-400">
 {ASR_LANGS.map((l) => (<option key={l.id} value={l.id}>{l.label}</option>))}
 </select>
 </label>
 <label className="flex items-center gap-2 text-[11px] text-slate-400">
 <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="accent-fuchsia-400" />
-Recordar mi elección
+{t('studio.subs.remember')}
 </label>
 </div>
 <div className="flex gap-2 border-t border-slate-800 bg-slate-950/60 px-4 py-3">
-<button onClick={onCancel} className="flex-1 rounded-xl border border-slate-700 bg-slate-900 px-4 py-2.5 text-sm font-bold text-slate-200 transition-colors hover:border-slate-500">Cancelar</button>
+<button onClick={onCancel} className="flex-1 rounded-xl border border-slate-700 bg-slate-900 px-4 py-2.5 text-sm font-bold text-slate-200 transition-colors hover:border-slate-500">{t('studio.actions.cancel')}</button>
 <button onClick={() => onConfirm(model, lang, remember)} disabled={locked(model)} className="flex-1 rounded-xl bg-gradient-to-r from-fuchsia-500 to-violet-500 px-4 py-2.5 text-sm font-black text-white transition-transform hover:scale-[1.02] active:scale-95 disabled:opacity-50">Generar · {fmtEst(est)}</button>
 </div>
 </div>
@@ -1521,7 +1565,10 @@ Recordar mi elección
 );
 }
 
+
+
 export default function Studio() {
+  const { t } = useI18n();
   const [clips, setClips] = useState<Clip[]>([]);
   const [imageOverlays, setImageOverlays] = useState<ImageOverlay[]>([]);
   const [textOverlays, setTextOverlays] = useState<TextOverlay[]>([]);
@@ -1579,6 +1626,7 @@ const [importOpen, setImportOpen] = useState(false);
 const [importStep, setImportStep] = useState<string | null>(null);
 const [importProgress, setImportProgress] = useState<{ file: string; step: string; idx: number; total: number } | null>(null);
 const [subtitleFor, setSubtitleFor] = useState<string | null>(null);
+const [subtitleStudioOpen, setSubtitleStudioOpen] = useState(false);
 const [silenceFor, setSilenceFor] = useState<string | null>(null);
 const [silenceCfg, setSilenceCfg] = useState<{ method: 'whisper' | 'energy'; minSilence: number; pad: number }>({ method: 'whisper', minSilence: 0.6, pad: 0.15 });
 const [silencePlan, setSilencePlan] = useState<{ segments: { s: number; e: number }[]; kept: number; removed: number } | null>(null);
@@ -1763,7 +1811,8 @@ const shellRef = useRef<HTMLDivElement>(null);
   const REF_WIDTH = currentRatio.w;
   const REF_HEIGHT = currentRatio.h;
   const isCover = exportSettings.fit === 'recortar';
-  const isPlus = BETA_PLUS_UNLOCK;
+  const plan = usePlan();
+const isPlus = plan.plan === 'plus';
   const resInfo = RESOLUTION_PRESETS[exportSettings.resolution];
   const fmtInfo = FORMAT_PRESETS[exportSettings.format];
   const qualInfo = QUALITY_PRESETS[exportSettings.quality];
@@ -2669,7 +2718,7 @@ const subtitleOverlays = textOverlays.filter((t) => t.kind === 'subtitulo');
 const plainTextOverlays = textOverlays.filter((t) => t.kind !== 'subtitulo');
   const selectedAudio = audioTracks.find((t) => t.id === selectedAudioId) ?? null;
   const selectedVo = videoOverlays.find((v) => v.id === selectedVoId) ?? null;
-useEffect(() => { setPropsTab('inspector'); }, [selectedId, selectedImageId, selectedTextId, selectedAudioId, selectedVoId]);
+useEffect(() => { setPropsTab(selectedText?.kind === 'subtitulo' ? 'estilo' : 'inspector'); }, [selectedId, selectedImageId, selectedTextId, selectedAudioId, selectedVoId]);
 
   let previewAlpha = 1;
   if (activeClip) {
@@ -2708,6 +2757,24 @@ useEffect(() => { setPropsTab('inspector'); }, [selectedId, selectedImageId, sel
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') { e.preventDefault(); pasteClipboard(); return; }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') { e.preventDefault(); duplicateItem(); return; }
       if (e.key === 'Delete' || e.key === 'Backspace') {
+        // La selección múltiple tiene prioridad sobre los IDs individuales del inspector.
+        // Así Delete/Backspace elimina todos los elementos seleccionados, no solo el último clicado.
+        if (selectedEventIds.length > 1) {
+          e.preventDefault();
+          const ids = new Set(selectedEventIds);
+          const removedClipIds = new Set(clipsRef.current.filter((c) => ids.has(c.id)).map((c) => c.id));
+          setClips((prev) => prev.filter((c) => !ids.has(c.id)));
+          setImageOverlays((prev) => prev.filter((x) => !ids.has(x.id)));
+          setTextOverlays((prev) => prev.filter((x) => !ids.has(x.id)));
+          setVideoOverlays((prev) => prev.filter((x) => !ids.has(x.id)));
+          setAudioTracks((prev) => prev
+            .filter((x) => !ids.has(x.id) && !(x.sourceVideoId && removedClipIds.has(x.sourceVideoId) && !x.released))
+            .map((x) => x.sourceVideoId && removedClipIds.has(x.sourceVideoId) ? { ...x, sourceVideoId: undefined } : x));
+          setSelectedEventIds([]);
+          setSelectedId(null); setSelectedImageId(null); setSelectedTextId(null); setSelectedAudioId(null); setSelectedVoId(null);
+          showToast(`🗑️ ${ids.size} elementos eliminados`, 'info');
+          return;
+        }
         if (selectedAudioId) { e.preventDefault(); setAudioTracks((prev) => prev.filter((a) => a.id !== selectedAudioId)); setSelectedAudioId(null); }
         else if (selectedImageId) { e.preventDefault(); setImageOverlays((prev) => prev.filter((a) => a.id !== selectedImageId)); setSelectedImageId(null); }
         else if (selectedTextId) { e.preventDefault(); setTextOverlays((prev) => prev.filter((a) => a.id !== selectedTextId)); setSelectedTextId(null); }
@@ -2725,7 +2792,7 @@ setSelectedId(null);
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selectedId, selectedAudioId, selectedImageId, selectedTextId, selectedVoId, undo, redo]);
+  }, [selectedId, selectedAudioId, selectedImageId, selectedTextId, selectedVoId, selectedEventIds, undo, redo]);
 
   useEffect(() => {
     if (playheadRef.current > projectDurationRef.current) seek(projectDurationRef.current);
@@ -3122,30 +3189,45 @@ else showToast('🎵 Archivo pesado: la forma de onda se está calculando por fr
       }
     }
     if (images.length > 0) {
+      const laneId = activeLaneIds.image;
+      const occupied = getSiblingsIntervals('image', laneId, new Set());
+      let desiredStart = playheadRef.current;
       for (const f of images) {
+        const duration = 5;
+        const { start } = resolveMagneticSlot(desiredStart, duration, occupied, [desiredStart, playheadRef.current], 0.05);
         const url = URL.createObjectURL(f);
         const assetId = uid();
         try { await putAsset(assetId, f); } catch (e) { console.error('[Autosave] No se pudo guardar el asset:', e); }
-        const newOverlay: ImageOverlay = { id: uid(), assetId, name: f.name, url, start: playheadRef.current, end: playheadRef.current + 5, x: REF_WIDTH * 0.5, y: REF_HEIGHT * 0.5, size: 20, rotate: 0, fadeIn: 0, fadeOut: 0, laneId: activeLaneIds.image };
+        const newOverlay: ImageOverlay = { id: uid(), assetId, name: f.name, url, start, end: start + duration, x: REF_WIDTH * 0.5, y: REF_HEIGHT * 0.5, size: 20, rotate: 0, fadeIn: 0, fadeOut: 0, laneId };
+        occupied.push({ s: start, e: start + duration });
+        occupied.sort((a, b) => a.s - b.s);
+        desiredStart = start + duration;
         setImageOverlays((prev) => [...prev, newOverlay]);
         showToast(`🖼️ Imagen "${f.name}" agregada`, 'info');
       }
     }
     if (audios.length > 0) {
+      const laneId = activeLaneIds.audio;
+      const occupied = getSiblingsIntervals('audio', laneId, new Set());
+      let desiredStart = playheadRef.current;
       for (const f of audios) {
         const url = URL.createObjectURL(f);
         const assetId = uid();
         try { await putAsset(assetId, f); } catch (e) { console.error('[Autosave] No se pudo guardar el asset:', e); }
         const decoded = await decodeAudioBlob(f);
         if (decoded) {
-          const newTrack: AudioTrack = { id: uid(), assetId, name: f.name, url, duration: decoded.duration, offset: 0, start: playheadRef.current, volume: 1, fadeIn: 0, fadeOut: 0, muted: false, peaks: [], laneId: activeLaneIds.audio };
+          const { start } = resolveMagneticSlot(desiredStart, decoded.duration, occupied, [desiredStart, playheadRef.current], 0.05);
+          const newTrack: AudioTrack = { id: uid(), assetId, name: f.name, url, duration: decoded.duration, offset: 0, start, volume: 1, fadeIn: 0, fadeOut: 0, muted: false, peaks: [], laneId };
+          occupied.push({ s: start, e: start + decoded.duration });
+          occupied.sort((a, b) => a.s - b.s);
+          desiredStart = start + decoded.duration;
           audioDataMap.set(newTrack.id, { channelData: decoded.channelData, sampleRate: decoded.sampleRate });
           newTrack.peaks = getPeaksForSegment(newTrack.id, 0, decoded.duration);
-setAudioTracks((prev) => [...prev, newTrack]);
-showToast(`🎵 Audio "${f.name}" agregado`, 'info');
-}
-}
-}
+          setAudioTracks((prev) => [...prev, newTrack]);
+          showToast(`🎵 Audio "${f.name}" agregado`, 'info');
+        }
+      }
+    }
 setImportProgress(null);
 }
 
@@ -3263,9 +3345,24 @@ function toggleProxies() {
       return { ...t, ...patch, ...(timingChanged && patch.words === undefined ? { words: nextWords } : {}) };
     }));
   }
+function applySubtitleStudioStyle(scope: 'clip' | 'track', style: SubtitleStudioStyle) {
+  const target = textOverlaysRef.current.find((t) => t.id === selectedTextId && t.kind === 'subtitulo');
+  if (!target) { showToast('Seleccioná primero un clip de subtítulo en la timeline', 'warn'); return; }
+  const patch: Partial<TextOverlay> = { ...style, size: Math.max(8, Math.round((style.size ?? 54) * (REF_HEIGHT / 1080))) };
+  if (scope === 'clip') {
+    updateTextOverlay(target.id, patch);
+    showToast('✨ Estilo aplicado al subtítulo seleccionado', 'info');
+    return;
+  }
+  const laneId = target.laneId || 'subtitle-1';
+  const total = textOverlaysRef.current.filter((t) => t.kind === 'subtitulo' && (t.laneId || 'subtitle-1') === laneId).length;
+  setTextOverlays((prev) => prev.map((t) => t.kind === 'subtitulo' && (t.laneId || 'subtitle-1') === laneId ? { ...t, ...patch } : t));
+  showToast(`✨ Estilo aplicado a ${total} subtítulos de la pista`, 'info');
+}
+
 function applyStyleToAllSubtitles(src: TextOverlay) {
 const total = textOverlaysRef.current.filter((t) => t.kind === 'subtitulo').length;
-setTextOverlays((prev) => prev.map((t) => (t.kind === 'subtitulo' ? { ...t, font: src.font, size: src.size, bold: src.bold, color: src.color, fadeIn: src.fadeIn, fadeOut: src.fadeOut, x: src.x, y: src.y, outline: src.outline, subStyle: src.subStyle, highlightColor: src.highlightColor, animIn: src.animIn, animInDur: src.animInDur, animOut: src.animOut, animOutDur: src.animOutDur, shadow: src.shadow, shadowColor: src.shadowColor, shadowOpacity: src.shadowOpacity, shadowX: src.shadowX, shadowY: src.shadowY } : t)));
+setTextOverlays((prev) => prev.map((t) => (t.kind === 'subtitulo' ? { ...t, font: src.font, size: src.size, bold: src.bold, color: src.color, fadeIn: src.fadeIn, fadeOut: src.fadeOut, x: src.x, y: src.y, outline: src.outline, subStyle: src.subStyle, highlightColor: src.highlightColor, animIn: src.animIn, animInDur: src.animInDur, animOut: src.animOut, animOutDur: src.animOutDur, shadow: src.shadow, shadowColor: src.shadowColor, shadowOpacity: src.shadowOpacity, shadowX: src.shadowX, shadowY: src.shadowY, subtitleEffect: src.subtitleEffect, subtitleEffectDur: src.subtitleEffectDur } : t)));
 showToast(`📑 Estilo aplicado a ${total} subtítulos de la pista SUB`, 'info');
 }
   function updateAudioTrack(id: string, patch: Partial<AudioTrack>) { setAudioTracks((prev) => prev.map((t) => (t.id === id ? { ...t, ...patch } : t))); }
@@ -3612,7 +3709,7 @@ const partB: AudioTrack = { ...track, id: uid(), start: currentTime, duration: g
       const txt = textOverlaysRef.current.find((x) => x.id === tId);
       if (!txt) return;
       setClipboardItem({ kind: 'text', data: { ...txt, words: txt.words ? txt.words.map((w) => ({ ...w })) : undefined } });
-      showToast(`📋 ${txt.kind === 'subtitulo' ? 'Subtítulo' : 'Texto'} copiado`, 'info', 2200);
+      showToast(`📋 ${txt.kind === 'subtitulo' ? 'Subtítulo' : t('studio.pasteText')} copiado`, 'info', 2200);
     } else if (tType === 'video') {
       const vo = videoOverlaysRef.current.find((x) => x.id === tId);
       if (!vo) return;
@@ -3726,7 +3823,7 @@ const partB: AudioTrack = { ...track, id: uid(), start: currentTime, duration: g
       setTextOverlays((prev) => [...prev, newTxt]);
       selectOnly(newTxt.id, 'text');
       const laneName = timelineLanes.find((l) => l.id === destLane)?.name || (isSub ? 'SUB1' : 'T1');
-      showToast(`📥 ${isSub ? 'Subtítulo' : 'Texto'} pegado en ${laneName} (${formatTime(s0)})`, 'info');
+      showToast(`📥 ${isSub ? 'Subtítulo' : t('studio.pasteText')} pegado en ${laneName} (${formatTime(s0)})`, 'info');
     } else if (clipboardItem.kind === 'video') {
       const srcVo = clipboardItem.data;
       const dur = Math.max(MIN_OVERLAY_LEN, srcVo.end - srcVo.start);
@@ -3829,7 +3926,7 @@ const partB: AudioTrack = { ...track, id: uid(), start: currentTime, duration: g
       };
       setTextOverlays((prev) => [...prev, clone]);
       selectOnly(clone.id, 'text');
-      showToast(`📑 ${txt.kind === 'subtitulo' ? 'Subtítulo' : 'Texto'} duplicado en ${formatTime(s0)}`, 'info');
+      showToast(`📑 ${txt.kind === 'subtitulo' ? 'Subtítulo' : t('studio.pasteText')} duplicado en ${formatTime(s0)}`, 'info');
     } else if (tType === 'video') {
       const vo = videoOverlaysRef.current.find((x) => x.id === tId);
       if (!vo) return;
@@ -3956,8 +4053,11 @@ const partB: AudioTrack = { ...track, id: uid(), start: currentTime, duration: g
   }
 
   function timeFromPointer(e: React.PointerEvent) { const rect = rulerRef.current?.getBoundingClientRect(); if (!rect) return 0; return (e.clientX - rect.left) / pps; }
-  function reorderToPointer(e: React.PointerEvent, dragId: string) {
-    const t = timeFromPointer(e); const list = clipsRef.current; const groupIds = selectedEventIds.includes(dragId) ? selectedEventIds : [dragId];
+  function reorderToPointer(e: React.PointerEvent, dragId: string, selectedGroupIds: string[]) {
+    const t = timeFromPointer(e); const list = clipsRef.current;
+    // El grupo se captura al iniciar el arrastre: no depende de que Shift siga presionado
+    // ni de que React haya actualizado todavía el estado de selección.
+    const groupIds = selectedGroupIds.includes(dragId) ? selectedGroupIds : [dragId];
     const draggedGroup = list.filter((c) => groupIds.includes(c.id)); if (!draggedGroup.length) return;
     const others = list.filter((c) => !groupIds.includes(c.id)); let acc = 0; let idx = others.length;
     for (let i = 0; i < others.length; i++) { const len = effLen(others[i]); if (t < acc + len / 2) { idx = i; break; } acc += len; }
@@ -3988,14 +4088,17 @@ const partB: AudioTrack = { ...track, id: uid(), start: currentTime, duration: g
     const selectedMainIds = selectedEventIds.filter((id) => clipsRef.current.some((c) => c.id === id));
     const next = e.shiftKey
       ? (selectedMainIds.includes(clip.id) ? selectedMainIds.filter((id) => id !== clip.id) : [...selectedMainIds, clip.id])
-      : [clip.id];
+      // Si el clip ya forma parte del grupo, arrastrarlo sin Shift conserva
+      // toda la selección. Solo un clip que no estaba seleccionado inicia otra.
+      : (selectedMainIds.includes(clip.id) ? selectedMainIds : [clip.id]);
     setSelectedEventIds(next);
     setSelectedId(clip.id); setSelectedImageId(null); setSelectedTextId(null); setSelectedAudioId(null); setSelectedVoId(null);
     setFocusedLaneId('main');
-    moveDragRef.current = { id: clip.id, startX: e.clientX, active: false };
+    const dragGroupIds = next.includes(clip.id) ? next : [clip.id];
+    moveDragRef.current = { id: clip.id, startX: e.clientX, active: false, groupIds: dragGroupIds };
   }
   function moveMoveDrag(e: React.PointerEvent) {
-    const d = moveDragRef.current; if (!d) return; if (!d.active) { if (Math.abs(e.clientX - d.startX) < DRAG_THRESHOLD) return; d.active = true; setDraggingId(d.id); } reorderToPointer(e, d.id);
+    const d = moveDragRef.current; if (!d) return; if (!d.active) { if (Math.abs(e.clientX - d.startX) < DRAG_THRESHOLD) return; d.active = true; setDraggingId(d.id); } reorderToPointer(e, d.id, d.groupIds);
   }
   function endMoveDrag() { moveDragRef.current = null; setDraggingId(null); }
   function startPanDrag(e: React.PointerEvent, clip: Clip) {
@@ -4040,7 +4143,10 @@ const partB: AudioTrack = { ...track, id: uid(), start: currentTime, duration: g
     const overlaySelection = selectedEventIds.filter((selectedId) => !clipsRef.current.some((c) => c.id === selectedId));
     const nextSelection = e.shiftKey
       ? (overlaySelection.includes(id) ? overlaySelection.filter((x) => x !== id) : [...overlaySelection, id])
-      : [id];
+      // Si el elemento ya pertenece a la selección, arrastrarlo sin Shift
+      // conserva el grupo completo. Solo iniciar un grupo nuevo al tomar
+      // un elemento que todavía no estaba seleccionado.
+      : (overlaySelection.includes(id) ? overlaySelection : [id]);
     setSelectedEventIds(nextSelection);
     setSelectedId(null); setSelectedImageId(type === 'image' ? id : null);
     setSelectedTextId(type === 'text' ? id : null); setSelectedAudioId(type === 'audio' ? id : null);
@@ -4228,15 +4334,49 @@ if (d.mode === 'lane') {
     if (d.mode === 'move' && d.group && d.group.length > 1) {
       const primaryDur = d.origEnd - d.origStart;
       const { start: resolvedPrimary, snapped } = resolveMagneticSlot(d.origStart + delta, primaryDur, siblings, snapPoints, snapTolSec);
-      const effectiveDelta = resolvedPrimary - d.origStart;
+      // El grupo se mueve como una sola pieza: calculamos cuánto puede avanzar
+      // cada elemento en su propia pista antes de aplicar el mismo delta a todos.
+      // Así, si uno choca contra un vecino, ningún otro puede atravesarlo.
+      const excludeGroupIds = new Set(d.group.map((item) => item.id));
+      let minDelta = -Infinity;
+      let maxDelta = Infinity;
       for (const item of d.group) {
-        const duration = item.origEnd - item.origStart; const nextStart = Math.max(0, item.origStart + effectiveDelta);
+        let laneId = item.origLaneId;
+        if (item.type === 'image') {
+          laneId = imageOverlaysRef.current.find((x) => x.id === item.id)?.laneId || 'image-1';
+        } else if (item.type === 'audio') {
+          laneId = audioTracksRef.current.find((x) => x.id === item.id)?.laneId || 'audio-1';
+        } else if (item.type === 'video') {
+          laneId = videoOverlaysRef.current.find((x) => x.id === item.id)?.laneId || 'video-1';
+        } else if (!laneId) {
+          const textItem = textOverlaysRef.current.find((x) => x.id === item.id);
+          laneId = textItem?.laneId || (textItem?.kind === 'subtitulo' ? 'subtitle-1' : 'text-1');
+        }
+        // Si el elemento principal cambia de carril durante el arrastre,
+        // su restricción se evalúa en el carril de destino.
+        if (item.id === d.id && targetLaneId) laneId = targetLaneId;
+        const itemSiblings = getSiblingsIntervals(item.type, laneId || 'text-1', excludeGroupIds);
+        minDelta = Math.max(minDelta, -item.origStart);
+        for (const sibling of itemSiblings) {
+          if (sibling.e <= item.origStart + 0.002) {
+            minDelta = Math.max(minDelta, sibling.e - item.origStart);
+          } else if (sibling.s >= item.origEnd - 0.002) {
+            maxDelta = Math.min(maxDelta, sibling.s - item.origEnd);
+          }
+        }
+      }
+      const requestedDelta = resolvedPrimary - d.origStart;
+      const effectiveDelta = clamp(requestedDelta, minDelta, maxDelta);
+      const finalPrimaryStart = d.origStart + effectiveDelta;
+      for (const item of d.group) {
+        const duration = item.origEnd - item.origStart;
+        const nextStart = Math.max(0, item.origStart + effectiveDelta);
         if (item.type === 'text') updateTextOverlay(item.id, { start: nextStart, end: nextStart + duration });
         else if (item.type === 'image') updateImageOverlay(item.id, { start: nextStart, end: nextStart + duration });
         else if (item.type === 'audio') updateAudioTrack(item.id, { start: nextStart });
         else updateVideoOverlay(item.id, { start: nextStart, end: nextStart + duration });
       }
-      setDropPreview({ laneKey: `${currentItemLane.fam}:${currentItemLane.laneId}`, start: resolvedPrimary, end: resolvedPrimary + primaryDur, snapped });
+      setDropPreview({ laneKey: `${currentItemLane.fam}:${currentItemLane.laneId}`, start: finalPrimaryStart, end: finalPrimaryStart + primaryDur, snapped: snapped || Math.abs(effectiveDelta - requestedDelta) > 0.0001 });
       return;
     }
 
@@ -4338,6 +4478,8 @@ if (d.mode === 'lane') {
               shadowOpacity: sampleSub.shadowOpacity,
               shadowX: sampleSub.shadowX,
               shadowY: sampleSub.shadowY,
+subtitleEffect: sampleSub.subtitleEffect,
+subtitleEffectDur: sampleSub.subtitleEffectDur,
             }
           : {
               ...t,
@@ -4425,6 +4567,9 @@ else updateVideoOverlay(overlayPosDragRef.current.id, { x: absX, y: absY });
 
 async function handleVoUpload(e: React.ChangeEvent<HTMLInputElement>) {
 const files = e.target.files; if (!files || files.length === 0) return;
+const laneId = activeLaneIds.video;
+const occupied = getSiblingsIntervals('video', laneId, new Set());
+let desiredStart = playheadRef.current;
 for (const f of Array.from(files)) {
 const url = URL.createObjectURL(f);
 const meta = await probeVideoMeta(url);
@@ -4432,8 +4577,12 @@ if (meta.duration <= 0) continue;
 const assetId = uid();
 try { await putAsset(assetId, f); } catch (err) { console.error('[Autosave] No se pudo guardar el asset:', err); }
 const dur = Math.min(5, meta.duration);
+const { start } = resolveMagneticSlot(desiredStart, dur, occupied, [desiredStart, playheadRef.current], 0.05);
 const voAudio = await decodeAudioBlob(f);
-const vo: VideoOverlay = { id: uid(), assetId, name: f.name, url, start: playheadRef.current, end: playheadRef.current + dur, offset: 0, x: REF_WIDTH * 0.5, y: REF_HEIGHT * 0.5, size: 35, rotate: 0, fadeIn: 0, fadeOut: 0, muted: true, shape: 'none', hasAudio: !!voAudio, srcW: meta.width || 16, srcH: meta.height || 9, laneId: activeLaneIds.video };
+const vo: VideoOverlay = { id: uid(), assetId, name: f.name, url, start, end: start + dur, offset: 0, x: REF_WIDTH * 0.5, y: REF_HEIGHT * 0.5, size: 35, rotate: 0, fadeIn: 0, fadeOut: 0, muted: true, shape: 'none', hasAudio: !!voAudio, srcW: meta.width || 16, srcH: meta.height || 9, laneId };
+occupied.push({ s: start, e: start + dur });
+occupied.sort((a, b) => a.s - b.s);
+desiredStart = start + dur;
 setVideoOverlays((prev) => [...prev, vo]);
 setSelectedVoId(vo.id);
 if (/\.mov$/i.test(f.name)) showToast('🎞️ Capa agregada: los .mov con canal alpha NO se ven transparentes en este navegador. Para transparencia real, usá WebM VP9 con alpha.', 'warn', 7000);
@@ -4542,6 +4691,50 @@ showToast(`❌ Subtítulos: ${e?.message || 'error'} — revisá la consola`, 'w
 }
 
 // ===== RECORTE DE SILENCIOS: detectar tramos de habla y aplicar el corte =====
+async function generateSubtitlesFromOverlay(vo: VideoOverlay, model: (typeof ASR_MODELS)[number], lang: AsrLanguage, remember: boolean) {
+  if (!vo.hasAudio) { showToast('⚠️ Esta superposición no tiene una pista de audio detectable', 'warn'); return; }
+  if (remember) writeAsrPref(model.id, lang);
+  setAsrProgress({ phase: 'model', pct: 0 });
+  await yieldToMain();
+  try {
+    const sourceDuration = Math.max(0.05, vo.end - vo.start);
+    const audio = await decodeSegment16k(vo.url, vo.offset, vo.offset + sourceDuration);
+    await yieldToMain();
+    if (!audio) { setAsrProgress(null); showToast('⚠️ No se pudo extraer el audio de esta superposición', 'warn'); return; }
+    const words = await transcribeSegmentChunked({
+      modelId: model.id, hf: model.hf, language: lang, audio,
+      onModelProgress: (pct) => setAsrProgress(pct >= 100 ? { phase: 'transcribe', pct: 5 } : { phase: 'model', pct }),
+      onTranscribeProgress: (pct) => setAsrProgress({ phase: 'transcribe', pct }),
+    });
+    setAsrProgress(null);
+    if (!words.length) { showToast('⚠️ Whisper no encontró habla en esta superposición', 'warn'); return; }
+    const caps = groupWordsIntoCaptions(words);
+    if (!caps.length) { showToast('⚠️ La transcripción no produjo subtítulos agrupables', 'warn'); return; }
+    const subs: TextOverlay[] = caps.map((cp) => {
+      const subStart = vo.start + cp.start;
+      const subEnd = vo.start + cp.end;
+      const subWords: WordTiming[] = words.map((w: any) => {
+        const ws = Number(w.start ?? w.t0 ?? w.from ?? 0);
+        const we = Number(w.end ?? w.t1 ?? w.to ?? ws + 0.25);
+        return { word: String(w.word ?? w.text ?? '').trim(), start: vo.start + ws, end: vo.start + Math.max(we, ws + 0.08) };
+      }).filter((w: WordTiming) => w.word && w.end > subStart + 0.01 && w.start < subEnd - 0.01);
+      return {
+        id: uid(), text: cp.text, start: subStart, end: subEnd,
+        x: REF_WIDTH * 0.5, y: REF_HEIGHT * 0.9, size: Math.round(REF_HEIGHT * 0.05),
+        bold: true, font: 'sans', color: '#ffffff', fadeIn: 0, fadeOut: 0, outline: true, kind: 'subtitulo',
+        subStyle: 'karaoke-color', highlightColor: '#facc15', words: subWords.length ? subWords : undefined,
+        laneId: activeLaneIds.subtitle,
+      };
+    });
+    setTextOverlays((prev) => [...prev, ...subs]);
+    showToast(`✅ ${subs.length} subtítulos generados desde la superposición «${vo.name}»`, 'info', 5000);
+  } catch (e: any) {
+    console.error('[ASR overlay]', e);
+    setAsrProgress(null);
+    showToast(`❌ Subtítulos de superposición: ${e?.message || 'error'}`, 'warn', 6000);
+  }
+}
+
 async function detectSilences(clip: Clip) {
 setSilenceBusy(true);
 setSilencePlan(null);
@@ -4758,6 +4951,7 @@ if (atTime < txt.start || atTime > txt.end || isLaneMuted(txt.laneId)) return;
 const fam: 'subtitle' | 'text' = txt.kind === 'subtitulo' ? 'subtitle' : 'text';
 shots.push({ key: paintKeyOf(txt.laneId, fam, i), run: async () => {
 const an = animOffsets(txt, atTime, REF_WIDTH, REF_HEIGHT);
+const subFx = txt.kind === 'subtitulo' ? subtitleEffectOffsets(txt, atTime, REF_HEIGHT) : { dy: 0, scale: 1, alpha: 1 };
 const mode = txt.subStyle || 'static';
 const words = mode === 'static' ? [] : getEffectiveWords(txt);
 const activeIdx = words.findIndex((w) => atTime >= w.start && atTime <= w.end);
@@ -4765,16 +4959,16 @@ const hi = txt.highlightColor || '#facc15';
 let label = txt.text;
 let fs = txt.size;
 if (mode === 'single-word' && words.length) { label = words[activeIdx >= 0 ? activeIdx : 0].word; fs = Math.round(txt.size * 1.28); }
-if (mode === 'static' && txt.animIn === 'typewriter') {
+if (mode === 'static' && (txt.animIn === 'typewriter' || txt.subtitleEffect === 'typewriter')) {
 const liw = atTime - txt.start;
-const p = clamp(liw / Math.max(0.1, txt.animInDur ?? 0.6), 0, 1);
+const p = clamp(liw / Math.max(0.1, txt.subtitleEffect === 'typewriter' ? (txt.subtitleEffectDur ?? 0.8) : (txt.animInDur ?? 0.6)), 0, 1);
 label = txt.text.slice(0, Math.max(1, Math.ceil(p * txt.text.length)));
 }
 const fontPx = Math.max(4, fs * k);
 ctx.save();
-ctx.globalAlpha = fadeAlpha(txt) * ((an as any).alphaMul ?? 1);
-ctx.translate(txt.x * k + an.dx * k, txt.y * k + an.dy * k);
-ctx.scale(an.f, an.f);
+ctx.globalAlpha = fadeAlpha(txt) * ((an as any).alphaMul ?? 1) * subFx.alpha;
+ctx.translate(txt.x * k + an.dx * k, txt.y * k + (an.dy + subFx.dy) * k);
+ctx.scale(an.f * subFx.scale, an.f * subFx.scale);
 ctx.textAlign = 'center';
 ctx.textBaseline = 'middle';
 ctx.font = (txt.bold ? '700 ' : '400 ') + fontPx + 'px ' + FONT_STACKS[txt.font];
@@ -5374,6 +5568,7 @@ setExportProgress({ phase: 'packaging', percent: 100, speed: 0 });
 const data = await ff.readFile(outputFileName);
 if (!data || data.length === 0) throw new Error('El archivo final salió vacío');
 setExportProgress({ phase: 'done', percent: 100, speed: 0 });
+   if (exportSettings.resolution === '1080p' && plan.plan !== 'plus') { void plan.consume('export'); }
 const mime = fmtInfo.ext === 'mkv' ? 'video/x-matroska' : (fmtInfo.ext === 'mov' ? 'video/quicktime' : 'video/mp4');
 const url = URL.createObjectURL(new Blob([data], { type: mime }));
 const a = document.createElement('a');
@@ -5398,7 +5593,44 @@ exportFFRef.current = null;
 
   async function runExport() {
 if (projectDuration === 0) return;
-if (resInfo.plus && !isPlus) { showToast('🔒 Esta resolución requiere Clipedia Plus', 'warn'); return; }
+const gate = plan.gateExport(exportSettings.resolution);
+if (!gate.ok) {
+if (gate.reason === 'auth_required') {
+setConfirmDialog({
+icon: '🔓',
+title: 'Exportar en 1080p',
+message: gate.message,
+detail: '720p sigue siendo ilimitado y sin marca de agua, incluso sin cuenta.',
+confirmLabel: 'Crear cuenta gratis',
+onConfirm: () => { setConfirmDialog(null); window.location.href = '/signup'; },
+});
+return;
+}
+if (gate.reason === 'quota_exhausted') {
+setConfirmDialog({
+icon: '🎬',
+title: 'Tu export 1080p de hoy ya se usó',
+message: 'Podés exportar ahora mismo en 720p, volver mañana, o pasar a Plus para ilimitado.',
+detail: 'Iterá en 720p todas las veces que quieras: tu entrega final en 1080p es una por día.',
+confirmLabel: 'Exportar en 720p ahora',
+onConfirm: () => {
+setConfirmDialog(null);
+setExportSettings((s) => ({ ...s, resolution: '720p' }));
+showToast('📐 Resolución cambiada a 720p — volvé a apretar Exportar', 'info', 5000);
+},
+});
+return;
+}
+setConfirmDialog({
+icon: '✦',
+title: resolutionPlusTitle(exportSettings.resolution),
+message: gate.message,
+detail: 'Plus también desbloquea archivos de varios GB, Whisper grande y cola ilimitada en el conversor.',
+confirmLabel: 'Ver Clipedia Plus',
+onConfirm: () => { setConfirmDialog(null); window.location.href = '/plus'; },
+});
+return;
+}
 // FASE 6 · PASO 3b: los clips pesados ya no se niegan: cambian de arquitectura.
 // El fusible de 1.5GB se jubiló con honores. 🫡
 const needsChunked = clips.some((c) => (c.bytes ?? 0) > SAFE_PROC_BYTES);
@@ -5411,6 +5643,8 @@ exportCancelledRef.current = false; exportPausedRef.current = false; setExportPa
     showToast('⏳ Preparando motor de exportación...', 'info');
     const ffLogs: string[] = [];
     let ff: any = null;
+    // Se declara fuera del try porque el catch también lo registra en consola.
+    let filterComplex = '';
     try {
       const { FFmpeg } = await loadFFmpegLib();
       ff = new FFmpeg();
@@ -5483,7 +5717,7 @@ const maskCount = voMaskIdx.filter((x) => x !== null).length;
 
       const targetW = Math.max(2, Math.round((REF_WIDTH * resInfo.factor) / 2) * 2);
       const targetH = Math.max(2, Math.round((REF_HEIGHT * resInfo.factor) / 2) * 2);
-      let filterComplex = '';
+      filterComplex = '';
       const inputs: string[] = [];
       inputFiles.forEach((f) => {
         if (f.startsWith('LOOP:')) inputs.push('-loop', '1', '-i', f.slice(5));
@@ -5723,21 +5957,38 @@ audioLabels.push(`va${i}`);
       setExportProgress({ phase: 'rendering', percent: 0, speed: 0 });
       renderStartRef.current = performance.now();
       await waitWhileExportPaused();
-let execError = null;
       let exitCode = 0;
-      try { exitCode = await ff.exec(args); }
-      catch (e: any) { console.warn('[Export] FFmpeg exec error:', e.message); execError = e; }
-      if (exitCode !== 0 && !execError) throw new Error(`FFmpeg terminó con código ${exitCode}. Detalle: ${ffLogs.slice(-3).join(' | ')}`);
+      try {
+        exitCode = await ff.exec(args);
+      } catch (execError: any) {
+        const detail = String(execError?.message || execError || 'Error desconocido durante ff.exec');
+        const tail = ffLogs.slice(-10).join(' | ');
+        console.error('[Export] FFmpeg no pudo completar el render:', detail);
+        console.error('[Export] Últimos logs FFmpeg:', tail);
+        throw new Error(`FFmpeg no pudo completar el render: ${detail}. Últimos logs: ${tail}`);
+      }
+      if (exitCode !== 0) {
+        const tail = ffLogs.slice(-10).join(' | ');
+        throw new Error(`FFmpeg terminó con código ${exitCode}. Últimos logs: ${tail}`);
+      }
       setExportProgress({ phase: 'packaging', percent: 100, speed: 0 });
       let data;
-      try { data = await ff.readFile(outputFileName); }
-      catch (readError) {
-        console.error('[Export] Fallo al leer:', readError);
-        if (execError) throw execError;
-        throw new Error('El archivo de video no se generó.');
+      try {
+        data = await ff.readFile(outputFileName);
+      } catch (readError: any) {
+        const detail = String(readError?.message || readError || 'No se pudo leer el archivo de salida');
+        const tail = ffLogs.slice(-10).join(' | ');
+        console.error('[Export] Fallo al leer el archivo final:', detail);
+        console.error('[Export] Últimos logs FFmpeg:', tail);
+        throw new Error(`FFmpeg terminó, pero no se pudo leer ${outputFileName}: ${detail}. Últimos logs: ${tail}`);
       }
-      if (!data || data.length === 0) throw new Error('El archivo generado está vacío. Últimos logs: ' + ffLogs.slice(-6).join(' | '));
+      if (!data || data.length === 0) {
+        const tail = ffLogs.slice(-10).join(' | ');
+        console.error(`[Export] FFmpeg devolvió código 0, pero ${outputFileName} está vacío.`, tail);
+        throw new Error(`FFmpeg no generó datos en ${outputFileName}. Últimos logs: ${tail}`);
+      }
       setExportProgress({ phase: 'done', percent: 100, speed: 0 });
+   if (exportSettings.resolution === '1080p' && plan.plan !== 'plus') { void plan.consume('export'); }
       const mime = fmtInfo.ext === 'mkv' ? 'video/x-matroska' : (fmtInfo.ext === 'mov' ? 'video/quicktime' : 'video/mp4');
       const blob = new Blob([data], { type: mime });
       const url = URL.createObjectURL(blob);
@@ -5745,7 +5996,8 @@ let execError = null;
       a.href = url; a.download = outputFileName;
       document.body.appendChild(a); a.click(); document.body.removeChild(a);
       URL.revokeObjectURL(url);
-      showToast(`✅ ¡Exportado: ${outputFileName}!`, 'info');
+      if (exportSettings.resolution === '1080p') { void plan.consume('export'); }
+   showToast(`✅ ¡Exportado: ${outputFileName}!`, 'info');
       setTimeout(() => { setShowExportModal(false); setExportProgress(null); }, 1500);
     } catch (error: any) {
       if (exportCancelledRef.current || String(error?.message || "").includes("EXPORT_CANCELLED")) { showToast("⊘ Exportación cancelada", "info"); setExportProgress(null); return; }
@@ -5818,7 +6070,7 @@ const exportModal = showExportModal && typeof document !== 'undefined' ? createP
 <div className="flex shrink-0 items-center justify-between border-b border-cyan-500/20 px-5 py-4">
 <div className="flex items-center gap-3">
 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className="h-7 w-7 text-cyan-400" aria-hidden="true"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" /><path d="M16 6l-4-4-4 4" /><path d="M12 2v14" /></svg>
-<h2 className="text-2xl font-black tracking-tight"><span className="bg-gradient-to-r from-cyan-400 to-blue-500 bg-clip-text text-transparent">Exportar</span> <span className="bg-gradient-to-r from-violet-400 to-fuchsia-500 bg-clip-text text-transparent">Video</span></h2>
+<h2 className="text-2xl font-black tracking-tight"><span className="bg-gradient-to-r from-cyan-400 to-blue-500 bg-clip-text text-transparent">{t('studio.actions.export')}</span> <span className="bg-gradient-to-r from-violet-400 to-fuchsia-500 bg-clip-text text-transparent">{t('studio.rail.video')}</span></h2>
 </div>
 <button onClick={() => { if (exporting) cancelExport(); setShowExportModal(false); }} className="rounded-lg p-1.5 text-slate-300 transition hover:bg-white/10 hover:text-white" title="Cerrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" className="h-6 w-6"><path d="M18 6 6 18M6 6l12 12" /></svg></button>
 </div>
@@ -5827,12 +6079,12 @@ const exportModal = showExportModal && typeof document !== 'undefined' ? createP
 <div className="w-36 shrink-0 sm:w-56">
 <img src="/claqueta-export.svg" alt="" aria-hidden="true" draggable={false} className="h-auto w-full select-none drop-shadow-[0_0_30px_rgba(99,102,241,0.55)]" />
 </div>
-<p className="text-sm leading-relaxed text-slate-300 sm:text-base">Elige las opciones y exporta tu video en el formato deseado.</p>
+<p className="text-sm leading-relaxed text-slate-300 sm:text-base">{t('studio.exp.intro')}</p>
 </div>
 <div className="my-4 h-px bg-gradient-to-r from-transparent via-cyan-500/40 to-transparent" />
 <div className="space-y-3">
 <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-<div className="flex items-center gap-2 sm:w-36"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5 text-cyan-400"><rect x="2" y="4" width="20" height="13" rx="2" /><path d="M8 21h8M12 17v4" /></svg><span className="text-sm font-bold text-slate-100">Resolución:</span></div>
+<div className="flex items-center gap-2 sm:w-36"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5 text-cyan-400"><rect x="2" y="4" width="20" height="13" rx="2" /><path d="M8 21h8M12 17v4" /></svg><span className="text-sm font-bold text-slate-100">{t('studio.exp.resolution')}</span></div>
 <div className="flex flex-1 gap-2">
 {(Object.keys(RESOLUTION_PRESETS) as Resolution[]).map((r) => (
 <button key={r} disabled={exporting} onClick={() => setExportSettings((s) => ({ ...s, resolution: r }))} className={cx('flex-1 rounded-lg border px-2 py-2 text-sm font-bold transition disabled:opacity-50', exportSettings.resolution === r ? 'border-cyan-400 bg-gradient-to-b from-blue-600/60 to-blue-900/40 text-white shadow-[0_0_12px_rgba(34,211,238,0.5)]' : 'border-slate-700 bg-slate-900/60 text-slate-300 hover:border-slate-500')}>{r}</button>
@@ -5840,7 +6092,7 @@ const exportModal = showExportModal && typeof document !== 'undefined' ? createP
 </div>
 </div>
 <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-<div className="flex items-center gap-2 sm:w-36"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5 text-cyan-400"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6" /></svg><span className="text-sm font-bold text-slate-100">Formato:</span></div>
+<div className="flex items-center gap-2 sm:w-36"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5 text-cyan-400"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6" /></svg><span className="text-sm font-bold text-slate-100">{t('studio.exp.format')}</span></div>
 <div className="flex flex-1 gap-2">
 {(Object.keys(FORMAT_PRESETS) as ExportFormat[]).map((f) => (
 <button key={f} disabled={exporting} onClick={() => setExportSettings((s) => ({ ...s, format: f }))} className={cx('flex-1 rounded-lg border px-2 py-2 text-sm font-bold uppercase transition disabled:opacity-50', exportSettings.format === f ? 'border-cyan-400 bg-gradient-to-b from-blue-600/70 to-blue-900/40 text-white shadow-[0_0_12px_rgba(34,211,238,0.5)]' : 'border-slate-700 bg-slate-900/60 text-slate-300 hover:border-slate-500')}>{f}</button>
@@ -5848,21 +6100,21 @@ const exportModal = showExportModal && typeof document !== 'undefined' ? createP
 </div>
 </div>
 <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-<div className="flex items-center gap-2 sm:w-36"><svg viewBox="0 0 24 24" fill="currentColor" className="h-5 w-5 text-cyan-400"><path d="M13 2 3 14h7l-1 8 10-12h-7z" /></svg><span className="text-sm font-bold text-slate-100">Calidad:</span></div>
+<div className="flex items-center gap-2 sm:w-36"><svg viewBox="0 0 24 24" fill="currentColor" className="h-5 w-5 text-cyan-400"><path d="M13 2 3 14h7l-1 8 10-12h-7z" /></svg><span className="text-sm font-bold text-slate-100">{t('studio.exp.quality')}</span></div>
 <div className="flex flex-1 gap-2">
 {(Object.keys(QUALITY_PRESETS) as Quality[]).map((q) => (
 <button key={q} disabled={exporting} onClick={() => setExportSettings((s) => ({ ...s, quality: q }))} className={cx('flex flex-1 items-center justify-center gap-1 rounded-lg border px-2 py-2 text-sm font-bold transition disabled:opacity-50', exportSettings.quality === q ? 'border-cyan-400 bg-gradient-to-r from-violet-600/70 to-fuchsia-600/50 text-white shadow-[0_0_12px_rgba(168,85,247,0.5)]' : 'border-slate-700 bg-slate-900/60 text-slate-300 hover:border-slate-500')}>
-<span>{q === 'fast' ? '⚡' : q === 'balanced' ? '⚖️' : '💎'}</span><span className="truncate">{QUALITY_PRESETS[q].label}</span>
+<span>{q === 'fast' ? '⚡' : q === 'balanced' ? '⚖️' : '💎'}</span><span className="truncate">{t('studio.exp.q' + q.charAt(0).toUpperCase() + q.slice(1))}</span>
 </button>
 ))}
 </div>
 </div>
 </div>
 <div className="my-4 h-px bg-gradient-to-r from-transparent via-cyan-500/40 to-transparent" />
-<div className="mb-2 flex items-center gap-2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4 text-cyan-400"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z" /></svg><span className="text-sm font-bold text-slate-100">Nombre de Archivo:</span></div>
+<div className="mb-2 flex items-center gap-2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4 text-cyan-400"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z" /></svg><span className="text-sm font-bold text-slate-100">{t('studio.exp.filename')}</span></div>
 <div className="flex items-center gap-2">
-<input ref={exportNameRef} type="text" value={exportSettings.filename} disabled={exporting} onChange={(e) => setExportSettings((s) => ({ ...s, filename: e.target.value }))} className="flex-1 rounded-lg border border-slate-700 bg-slate-900/70 px-3 py-2.5 text-sm text-white outline-none transition focus:border-cyan-400 disabled:opacity-50" placeholder="Mi Video Editado" />
-<button onClick={() => { exportNameRef.current?.focus(); exportNameRef.current?.select(); showToast('📁 El archivo se guarda en tu carpeta de Descargas', 'info'); }} disabled={exporting} className="rounded-lg border border-violet-500/50 bg-violet-500/15 p-2.5 text-violet-300 transition hover:bg-violet-500/25 disabled:opacity-50" title="Carpeta de destino"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7l-2-3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z" /></svg></button>
+<input ref={exportNameRef} type="text" value={exportSettings.filename} disabled={exporting} onChange={(e) => setExportSettings((s) => ({ ...s, filename: e.target.value }))} className="flex-1 rounded-lg border border-slate-700 bg-slate-900/70 px-3 py-2.5 text-sm text-white outline-none transition focus:border-cyan-400 disabled:opacity-50" placeholder={t('studio.exp.filenamePh')} />
+<button onClick={() => { exportNameRef.current?.focus(); exportNameRef.current?.select(); showToast('📁 El archivo se guarda en tu carpeta de Descargas', 'info'); }} disabled={exporting} className="rounded-lg border border-violet-500/50 bg-violet-500/15 p-2.5 text-violet-300 transition hover:bg-violet-500/25 disabled:opacity-50" title={t('studio.exp.destTip')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7l-2-3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z" /></svg></button>
 </div>
 <div className="mt-4 rounded-xl border border-transparent p-3" style={{ background: 'linear-gradient(#141b3d,#141b3d) padding-box, linear-gradient(135deg,#22d3ee,#8b5cf6) border-box' }}>
 <div className="flex gap-3">
@@ -5878,12 +6130,12 @@ const exportModal = showExportModal && typeof document !== 'undefined' ? createP
 </div>
 </div>
 <div className="min-w-0 flex-1 text-xs sm:text-sm">
-<div className="mb-1 flex items-center gap-1.5 font-bold text-cyan-400"><svg viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 15h-2v-6h2zm0-8h-2V7h2z" /></svg>Resumen del Render:</div>
+<div className="mb-1 flex items-center gap-1.5 font-bold text-cyan-400"><svg viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 15h-2v-6h2zm0-8h-2V7h2z" /></svg>{t('studio.exp.summary')}</div>
 <div className="space-y-0.5 text-slate-300">
-<p>Canvas: <span className="text-slate-100">{REF_WIDTH + ' × ' + REF_HEIGHT + ' (' + exportSettings.ratio + ')'}</span></p>
-<p>Encuadre: <span className="text-slate-100">{exportSettings.fit === 'recortar' ? 'Recortar' : 'Completo'}</span></p>
-<p>Duración: <span className="text-slate-100">{expDurLabel + ' (' + projectDuration.toFixed(2) + ' s)'}</span></p>
-<p>Velocidad de bits: <span className="text-slate-100">{'~' + expBitrate + ' Mbps (estimado)'}</span></p>
+<p>{t('studio.exp.canvas')} <span className="text-slate-100">{REF_WIDTH + ' × ' + REF_HEIGHT + ' (' + exportSettings.ratio + ')'}</span></p>
+<p>{t('studio.exp.framing')} <span className="text-slate-100">{exportSettings.fit === 'recortar' ? t('studio.exp.cropMode') : t('studio.exp.fullMode')}</span></p>
+<p>{t('studio.exp.duration')} <span className="text-slate-100">{expDurLabel + ' (' + projectDuration.toFixed(2) + ' s)'}</span></p>
+<p>{t('studio.exp.bitrate')} <span className="text-slate-100">{'~' + expBitrate + ' Mbps (estimado)'}</span></p>
 </div>
 </div>
 </div>
@@ -5891,7 +6143,7 @@ const exportModal = showExportModal && typeof document !== 'undefined' ? createP
 {exportProgress && (
 <div className="mt-4">
 <div className="mb-2 flex items-center justify-between">
-<div className="flex items-center gap-2 text-sm text-slate-200"><span className={cx('inline-block h-4 w-4 rounded-full border-2 border-cyan-400 border-t-transparent', !exportPaused && 'animate-spin')} />{exportPaused ? 'En pausa' : exportProgress.phase === 'packaging' ? 'Empaquetando…' : exportProgress.phase === 'done' ? '¡Listo!' : 'Renderizando video…'}</div>
+<div className="flex items-center gap-2 text-sm text-slate-200"><span className={cx('inline-block h-4 w-4 rounded-full border-2 border-cyan-400 border-t-transparent', !exportPaused && 'animate-spin')} />{exportPaused ? t('studio.exp.paused') : exportProgress.phase === 'packaging' ? t('studio.exp.packaging') : exportProgress.phase === 'done' ? t('studio.exp.done') : t('studio.exp.renderingVideo')}</div>
 <span className="text-lg font-black text-cyan-400">{exportProgress.percent + '%'}</span>
 </div>
 <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-800"><div className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-violet-500 transition-all duration-300" style={{ width: exportProgress.percent + '%' }} /></div>
@@ -5902,13 +6154,13 @@ const exportModal = showExportModal && typeof document !== 'undefined' ? createP
 <div className="flex shrink-0 items-center justify-end gap-3 border-t border-cyan-500/20 px-5 py-4">
 {exporting ? (
 <>
-<button onClick={() => setExportPausedBoth(!exportPaused)} className="flex items-center gap-2 rounded-xl border-2 border-cyan-400 bg-cyan-500/10 px-5 py-2.5 text-sm font-black text-cyan-300 transition hover:bg-cyan-500/20">{exportPaused ? <><svg viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4"><path d="M8 5v14l11-7z" /></svg>Reanudar</> : <><svg viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4"><path d="M6 4h4v16H6zM14 4h4v16h-4z" /></svg>Pausar</>}</button>
-<button onClick={cancelExport} className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-5 py-2.5 text-sm font-black text-white shadow-lg shadow-fuchsia-500/25 transition hover:scale-[1.02]"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" className="h-4 w-4"><path d="M18 6 6 18M6 6l12 12" /></svg>Cancelar</button>
+<button onClick={() => setExportPausedBoth(!exportPaused)} className="flex items-center gap-2 rounded-xl border-2 border-cyan-400 bg-cyan-500/10 px-5 py-2.5 text-sm font-black text-cyan-300 transition hover:bg-cyan-500/20">{exportPaused ? <><svg viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4"><path d="M8 5v14l11-7z" /></svg>{t('studio.actions.resume')}</> : <><svg viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4"><path d="M6 4h4v16H6zM14 4h4v16h-4z" /></svg>{t('studio.actions.pause')}</>}</button>
+<button onClick={cancelExport} className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-5 py-2.5 text-sm font-black text-white shadow-lg shadow-fuchsia-500/25 transition hover:scale-[1.02]"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" className="h-4 w-4"><path d="M18 6 6 18M6 6l12 12" /></svg>{t('studio.actions.cancel')}</button>
 </>
 ) : (
 <>
-<button onClick={() => setShowExportModal(false)} className="rounded-xl border border-slate-700 bg-slate-900 px-5 py-2.5 text-sm font-bold text-slate-300 transition hover:border-slate-500">Cancelar</button>
-<button onClick={runExport} className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-violet-500 px-6 py-2.5 text-sm font-black text-black shadow-lg shadow-cyan-500/25 transition hover:scale-[1.02]"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4"><path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M5 21h14" /></svg>{'Exportar ' + exportSettings.resolution + ' ' + exportSettings.format.toUpperCase()}</button>
+<button onClick={() => setShowExportModal(false)} className="rounded-xl border border-slate-700 bg-slate-900 px-5 py-2.5 text-sm font-bold text-slate-300 transition hover:border-slate-500">{t('studio.actions.cancel')}</button>
+<button onClick={runExport} className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-violet-500 px-6 py-2.5 text-sm font-black text-black shadow-lg shadow-cyan-500/25 transition hover:scale-[1.02]"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4"><path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M5 21h14" /></svg>{t('studio.exp.exportBtn', { res: exportSettings.resolution, fmt: exportSettings.format.toUpperCase() })}</button>
 </>
 )}
 </div>
@@ -5948,6 +6200,19 @@ onConfirm={(m, l, r) => generateSubtitles(subtitleClip, m, l, r)}
 document.body
 ) : null;
 
+const subtitleStudioTarget: SubtitleStudioTarget | null = selectedText?.kind === 'subtitulo' ? selectedText : null;
+const subtitleStudioUI = subtitleStudioOpen && typeof document !== 'undefined' ? createPortal(
+  <SubtitleStudioModal
+    isPlus={isPlus}
+    selectedSubtitle={subtitleStudioTarget}
+    previewVideoUrl={activeClip ? previewSrc(activeClip) : undefined}
+    previewVideoTime={activeClip ? activeLocalProj + activeClip.trimStart : 0}
+    onClose={() => setSubtitleStudioOpen(false)}
+    onApply={applySubtitleStudioStyle}
+  />,
+  document.body
+) : null;
+
 const silenceClip = clips.find((c) => c.id === silenceFor) ?? null;
 const silenceUI = silenceClip ? createPortal(
 <div className="fixed inset-0 z-[165] flex items-center justify-center bg-black/70 p-3 backdrop-blur-sm" onClick={() => { if (!silenceBusy) { setSilenceFor(null); setSilencePlan(null); } }}>
@@ -5959,8 +6224,8 @@ const silenceUI = silenceClip ? createPortal(
 {(silenceClip.bytes ?? 0) > SKIP_HEAVY_BYTES && (<p className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">⚠️ Clip pesado: el análisis decodifica su audio en memoria; puede tardar en archivos muy largos.</p>)}
 <label className="mt-3 block text-xs font-semibold text-slate-300">Método de detección
 <select value={silenceCfg.method} disabled={silenceBusy} onChange={(e) => setSilenceCfg((s) => ({ ...s, method: e.target.value as 'whisper' | 'energy' }))} className="mt-1 w-full rounded-lg bg-slate-800 px-2 py-2 text-sm text-slate-200 outline-none focus:ring-2 focus:ring-amber-400">
-<option value="whisper">🎙 Modo Voz (reconoce palabras)</option>
-<option value="energy">⚡ Modo Audio (reconoce sonidos)</option>
+<option value="whisper">{t('studio.subs.voiceMode')}</option>
+<option value="energy">{t('studio.subs.energyMode')}</option>
 </select></label>
 <label className="mt-3 block text-xs text-slate-400">Silencio mínimo a cortar: <span className="font-mono text-amber-300">{silenceCfg.minSilence.toFixed(1)}s</span>
 <input type="range" min={0.02} max={2} step={0.05} disabled={silenceBusy} value={silenceCfg.minSilence} onChange={(e) => setSilenceCfg((s) => ({ ...s, minSilence: Number(e.target.value) }))} className="mt-1 w-full accent-amber-400" /></label>
@@ -5969,7 +6234,7 @@ const silenceUI = silenceClip ? createPortal(
 {silenceMsg && (<p className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] leading-relaxed text-amber-100">{silenceMsg}</p>)}
 {silenceBusy && (<div className="mt-3"><p className="text-[11px] font-semibold text-amber-200">{silenceCfg.method === 'whisper' ? `🎙 Whisper escuchando… ${silencePct}%` : '⚡ Midiendo energía del audio…'}</p><div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-slate-800"><div className="h-full rounded-full bg-gradient-to-r from-amber-400 to-fuchsia-400 transition-all duration-200" style={{ width: `${silenceCfg.method === 'whisper' ? silencePct : 70}%` }} /></div></div>)}
 <div className="mt-4 flex gap-2">
-<button onClick={() => { setSilenceFor(null); setSilencePlan(null); }} disabled={silenceBusy} className="flex-1 rounded-xl border border-slate-700 bg-slate-900 px-4 py-2 text-sm font-semibold text-slate-300 transition-colors hover:border-slate-500 disabled:opacity-40">Cancelar</button>
+<button onClick={() => { setSilenceFor(null); setSilencePlan(null); }} disabled={silenceBusy} className="flex-1 rounded-xl border border-slate-700 bg-slate-900 px-4 py-2 text-sm font-semibold text-slate-300 transition-colors hover:border-slate-500 disabled:opacity-40">{t('studio.actions.cancel')}</button>
 <button onClick={() => detectSilences(silenceClip)} disabled={silenceBusy} className="flex-1 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-4 py-2 text-sm font-black text-black transition-transform hover:scale-[1.02] active:scale-95 disabled:opacity-60">{silenceBusy ? 'Analizando…' : '🔍 Detectar'}</button>
 </div>
 </>
@@ -5978,7 +6243,7 @@ const silenceUI = silenceClip ? createPortal(
 <p className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-100">Se encontraron <strong>{silencePlan.segments.length} tramos de habla</strong> ({silencePlan.kept.toFixed(1)}s útiles). Se eliminarán <strong>{silencePlan.removed.toFixed(1)}s</strong> de silencio.</p>
 <p className="mt-2 text-[11px] leading-relaxed text-slate-400">El clip se reemplazará por {silencePlan.segments.length} bloques contiguos con cortes duros entre ellos. Si tiene audio vinculado 🔗, se divide junto con el video. Podés deshacer con Ctrl+Z.</p>
 <div className="mt-4 flex gap-2">
-<button onClick={() => setSilencePlan(null)} className="flex-1 rounded-xl border border-slate-700 bg-slate-900 px-4 py-2 text-sm font-semibold text-slate-300 transition-colors hover:border-slate-500">← Volver</button>
+<button onClick={() => setSilencePlan(null)} className="flex-1 rounded-xl border border-slate-700 bg-slate-900 px-4 py-2 text-sm font-semibold text-slate-300 transition-colors hover:border-slate-500">{t('studio.actions.back')}</button>
 <button onClick={applySilencePlan} className="flex-1 rounded-xl bg-gradient-to-r from-green-500 to-emerald-500 px-4 py-2 text-sm font-black text-black transition-transform hover:scale-[1.02] active:scale-95">✂️ Aplicar recorte</button>
 </div>
 </>
@@ -6007,18 +6272,18 @@ const asrProgressUI = asrProgress ? createPortal(
 document.body
 ) : null;
 const propsTabMeta: Record<string, { t: string; d: string }> = {
-inspector: { t: 'Inspector', d: 'Tamaño, rotación y propiedades básicas del elemento seleccionado.' },
-estilo: { t: 'Estilo', d: 'Color, filtro de color y forma de las capas.' },
-animacion: { t: 'Animación', d: 'Fundidos de entrada y salida del elemento.' },
-subtitulos: { t: 'Subtítulos y voz', d: 'Whisper y recorte de silencios sin salir del panel.' },
-herramientas: { t: 'Herramientas', d: 'Acciones: ruteo de audio, dividir, eliminar.' },
+inspector: { t: t('studio.tabs.inspector'), d: t('studio.tabs.inspectorD') },
+estilo: { t: t('studio.tabs.style'), d: t('studio.tabs.styleD') },
+animacion: { t: t('studio.tabs.animation'), d: t('studio.tabs.animationD') },
+subtitulos: { t: t('studio.tabs.subtitles'), d: t('studio.tabs.subtitlesD') },
+herramientas: { t: t('studio.tabs.tools'), d: t('studio.tabs.toolsD') },
 };
 const propsTabs = (() => {
-const tabs: { id: string; label: string; icon: React.ReactNode }[] = [{ id: 'inspector', label: 'Inspector', icon: <IconPropsInspector className="h-[clamp(14px,2.4vh,24px)] w-[clamp(14px,2.4vh,24px)]" /> }];
-if (selectedClip || selectedText || selectedVo || selectedImage) tabs.push({ id: 'estilo', label: 'Estilo', icon: <IconPropsPalette className="h-[clamp(14px,2.4vh,24px)] w-[clamp(14px,2.4vh,24px)]" /> });
-tabs.push({ id: 'animacion', label: 'Animación', icon: <IconPropsWand className="h-[clamp(14px,2.4vh,24px)] w-[clamp(14px,2.4vh,24px)]" /> });
-if (selectedClip) tabs.push({ id: 'subtitulos', label: 'Subtítulos', icon: <IconPropsCaptions className="h-[clamp(14px,2.4vh,24px)] w-[clamp(14px,2.4vh,24px)]" /> });
-tabs.push({ id: 'herramientas', label: 'Herramientas', icon: <IconPropsWrench className="h-[clamp(14px,2.4vh,24px)] w-[clamp(14px,2.4vh,24px)]" /> });
+const tabs: { id: string; label: string; icon: React.ReactNode }[] = [{ id: 'inspector', label: t('studio.tabs.inspector'), icon: <IconPropsInspector className="h-[clamp(14px,2.4vh,24px)] w-[clamp(14px,2.4vh,24px)]" /> }];
+if (selectedClip || selectedText || selectedVo || selectedImage) tabs.push({ id: 'estilo', label: t('studio.tabs.style'), icon: <IconPropsPalette className="h-[clamp(14px,2.4vh,24px)] w-[clamp(14px,2.4vh,24px)]" /> });
+tabs.push({ id: 'animacion', label: t('studio.tabs.animation'), icon: <IconPropsWand className="h-[clamp(14px,2.4vh,24px)] w-[clamp(14px,2.4vh,24px)]" /> });
+if ((selectedClip || selectedVo) && selectedText?.kind !== 'subtitulo') tabs.push({ id: 'subtitulos', label: t('studio.tabs.subtitles'), icon: <IconPropsCaptions className="h-[clamp(14px,2.4vh,24px)] w-[clamp(14px,2.4vh,24px)]" /> });
+tabs.push({ id: 'herramientas', label: t('studio.tabs.tools'), icon: <IconPropsWrench className="h-[clamp(14px,2.4vh,24px)] w-[clamp(14px,2.4vh,24px)]" /> });
 return tabs;
 })();
 const propsTabTitle = (propsTabMeta[propsTab] || propsTabMeta.inspector).t;
@@ -6041,29 +6306,30 @@ const timelineGutterWidth = TIMELINE_GUTTER_WIDTH;
         <button onClick={() => setImportOpen((v) => !v)}
           className={`flex flex-1 items-center justify-center gap-2 rounded-xl border px-3 py-2 text-sm font-bold transition-colors ${importOpen ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200' : 'border-slate-700 bg-slate-900 text-slate-200'}`}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true"><path d="M12 15V3" /><path d="m7 8 5-5 5 5" /><path d="M5 21h14" /></svg>
-          Importar
+          {t('studio.actions.import')}
         </button>
         <button onClick={newProject} disabled={exporting} className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm font-bold text-slate-200 disabled:opacity-40">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" className="h-4 w-4" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-          Nuevo
+          {t('studio.actions.new')}
         </button>
         <button onClick={openExportModal} disabled={projectDuration === 0 || exporting} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-green-500 to-emerald-500 px-3 py-2 text-sm font-black text-black disabled:opacity-40">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true"><path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M5 21h14" /></svg>
-          {exporting ? `Exportando ${exportProgress?.percent ?? 0}%` : 'Exportar'}
-        </button>
+           {exporting ? t('studio.actions.exporting', { n: exportProgress?.percent ?? 0 }) : t('studio.actions.export')}
+         </button>
       </div>
       {importOpen && (
         <div className="grid shrink-0 grid-cols-5 gap-1.5 lg:hidden">
-          <button onClick={() => { setImportOpen(false); fileInputRef.current?.click(); }} className="flex flex-col items-center justify-center gap-1 rounded-xl border border-slate-700 bg-slate-900/60 px-2 py-2.5 text-[10px] font-semibold text-slate-200 hover:border-cyan-400 hover:text-cyan-300"><IconVideo className="h-5 w-6" />Video</button>
-          <button onClick={() => { setImportOpen(false); imageInputRef.current?.click(); }} className="flex flex-col items-center justify-center gap-1 rounded-xl border border-slate-700 bg-slate-900/60 px-2 py-2.5 text-[10px] font-semibold text-slate-200 hover:border-pink-400 hover:text-pink-300"><IconImage className="h-5 w-5" />Imagen</button>
-          <button onClick={() => { setImportOpen(false); addTextOverlay(); }} className="flex flex-col items-center justify-center gap-1 rounded-xl border border-slate-700 bg-slate-900/60 px-2 py-2.5 text-[10px] font-semibold text-slate-200 hover:border-fuchsia-400 hover:text-fuchsia-300"><IconText className="h-5 w-5" />Texto</button>
-          <button onClick={() => { setImportOpen(false); audioInputRef.current?.click(); }} className="flex flex-col items-center justify-center gap-1 rounded-xl border border-slate-700 bg-slate-900/60 px-2 py-2.5 text-[10px] font-semibold text-slate-200 hover:border-green-400 hover:text-green-300"><IconAudio className="h-5 w-5" />Audio</button>
-<button onClick={() => { setImportOpen(false); voInputRef.current?.click(); }} className="flex flex-col items-center justify-center gap-1 rounded-xl border border-slate-700 bg-slate-900/60 px-1 py-2.5 text-[10px] font-semibold text-slate-200 hover:border-amber-400 hover:text-amber-300"><IconSuperponer className="h-5 w-5" />Superponer</button>
+          <button onClick={() => { setImportOpen(false); fileInputRef.current?.click(); }} className="flex flex-col items-center justify-center gap-1 rounded-xl border border-slate-700 bg-slate-900/60 px-2 py-2.5 text-[10px] font-semibold text-slate-200 hover:border-cyan-400 hover:text-cyan-300"><IconVideo className="h-5 w-6" />{t('studio.rail.video')}</button>
+          <button onClick={() => { setImportOpen(false); imageInputRef.current?.click(); }} className="flex flex-col items-center justify-center gap-1 rounded-xl border border-slate-700 bg-slate-900/60 px-2 py-2.5 text-[10px] font-semibold text-slate-200 hover:border-pink-400 hover:text-pink-300"><IconImage className="h-5 w-5" />{t('studio.rail.image')}</button>
+          <button onClick={() => { setImportOpen(false); addTextOverlay(); }} className="flex flex-col items-center justify-center gap-1 rounded-xl border border-slate-700 bg-slate-900/60 px-2 py-2.5 text-[10px] font-semibold text-slate-200 hover:border-fuchsia-400 hover:text-fuchsia-300"><IconText className="h-5 w-5" />{t('studio.rail.text')}</button>
+          <button onClick={() => { setImportOpen(false); audioInputRef.current?.click(); }} className="flex flex-col items-center justify-center gap-1 rounded-xl border border-slate-700 bg-slate-900/60 px-2 py-2.5 text-[10px] font-semibold text-slate-200 hover:border-green-400 hover:text-green-300"><IconAudio className="h-5 w-5" />{t('studio.rail.audio')}</button>
+<button onClick={() => { setImportOpen(false); voInputRef.current?.click(); }} className="flex flex-col items-center justify-center gap-1 rounded-xl border border-slate-700 bg-slate-900/60 px-1 py-2.5 text-[10px] font-semibold text-slate-200 hover:border-amber-400 hover:text-amber-300"><IconSuperponer className="h-5 w-5" />{t('studio.rail.overlay')}</button>
         </div>
       )}
       {exportModal}
 {importProgressUI}
 {subtitleUI}
+{subtitleStudioUI}
 {silenceUI}
 {asrProgressUI}
       {mediaLibUI}
@@ -6103,7 +6369,7 @@ const timelineGutterWidth = TIMELINE_GUTTER_WIDTH;
           onClick={() => setConfirmDialog(null)}
           className="flex-1 rounded-xl border border-slate-700 bg-slate-900 px-4 py-2.5 text-xs font-bold text-slate-200 transition hover:border-slate-500 hover:bg-slate-800"
         >
-          Cancelar
+          {t('studio.actions.cancel')}
         </button>
         <button
           type="button"
@@ -6140,15 +6406,15 @@ className="fixed z-[260] flex max-h-[calc(100vh-16px)] w-[206px] flex-col gap-1.
 <button type="button" onClick={() => setOpenLaneMenuId(null)} className="flex h-5 w-5 items-center justify-center rounded-md text-[11px] text-slate-400 transition hover:bg-slate-800 hover:text-white" title="Cerrar menú">✕</button>
 </div>
 <div className="grid grid-cols-2 gap-1.5">
-<button type="button" onClick={() => toggleTimelineLaneMute(lane.id)} className={cx('flex h-7 items-center justify-center gap-1 rounded-lg border px-2 text-[11px] font-bold transition', lane.muted ? 'border-rose-400/60 bg-rose-500/20 text-rose-200' : 'border-slate-700 bg-slate-900 text-slate-200 hover:border-cyan-400/50 hover:text-cyan-200')} title={lane.kind === 'audio' ? (lane.muted ? 'Activar sonido' : 'Silenciar pista') : (lane.muted ? 'Mostrar pista' : 'Ocultar pista')}>
-{lane.kind === 'audio' ? (<><span>{lane.muted ? '🔇' : '🔊'}</span><span>{lane.muted ? 'Muda' : 'Sonando'}</span></>) : (<><span>{lane.muted ? '🙈' : '👁️'}</span><span>{lane.muted ? 'Oculta' : 'Visible'}</span></>)}
+<button type="button" onClick={() => toggleTimelineLaneMute(lane.id)} className={cx('flex h-7 items-center justify-center gap-1 rounded-lg border px-2 text-[11px] font-bold transition', lane.muted ? 'border-rose-400/60 bg-rose-500/20 text-rose-200' : 'border-slate-700 bg-slate-900 text-slate-200 hover:border-cyan-400/50 hover:text-cyan-200')} title={lane.kind === 'audio' ? (lane.muted ? t('studio.laneUnmute') : t('studio.laneMute')) : (lane.muted ? t('studio.laneShow') : t('studio.laneHide'))}>
+{lane.kind === 'audio' ? (<><span>{lane.muted ? '🔇' : '🔊'}</span><span>{lane.muted ? t('studio.laneMuted') : t('studio.laneSounding')}</span></>) : (<><span>{lane.muted ? '🙈' : '👁️'}</span><span>{lane.muted ? t('studio.laneHidden') : t('studio.laneVisible')}</span></>)}
 </button>
-<button type="button" onClick={() => duplicateTimelineLane(lane.id)} className="flex h-7 items-center justify-center gap-1 rounded-lg border border-violet-400/40 bg-violet-500/15 px-2 text-[11px] font-bold text-violet-200 transition hover:border-violet-400 hover:bg-violet-500/25" title={'Duplicar la pista ' + lane.name + ' con todos sus clips'}><span>📑</span><span>Duplicar</span></button>
+<button type="button" onClick={() => duplicateTimelineLane(lane.id)} className="flex h-7 items-center justify-center gap-1 rounded-lg border border-violet-400/40 bg-violet-500/15 px-2 text-[11px] font-bold text-violet-200 transition hover:border-violet-400 hover:bg-violet-500/25" title={'Duplicar la pista ' + lane.name + ' con todos sus clips'}><span>📑</span><span>{t('studio.laneDup')}</span></button>
 </div>
 <div className="grid grid-cols-4 gap-1.5">
 <button type="button" onClick={() => moveTimelineLane(lane.id, -1)} disabled={index <= 0} className="flex h-7 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-xs font-black text-slate-200 transition hover:border-cyan-400 hover:text-cyan-200 disabled:opacity-30" title="Subir pista">↑</button>
 <button type="button" onClick={() => moveTimelineLane(lane.id, 1)} disabled={index >= siblings.length - 1} className="flex h-7 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-xs font-black text-slate-200 transition hover:border-cyan-400 hover:text-cyan-200 disabled:opacity-30" title="Bajar pista">↓</button>
-<button type="button" onClick={() => { addTimelineLane(lane.kind); setOpenLaneMenuId(null); }} className="flex h-7 items-center justify-center rounded-lg border border-cyan-500/40 bg-cyan-500/15 text-[11px] font-bold text-cyan-200 transition hover:bg-cyan-500/25" title={'Crear nueva pista vacía de ' + lane.kind}>＋Pista</button>
+<button type="button" onClick={() => { addTimelineLane(lane.kind); setOpenLaneMenuId(null); }} className="flex h-7 items-center justify-center rounded-lg border border-cyan-500/40 bg-cyan-500/15 text-[11px] font-bold text-cyan-200 transition hover:bg-cyan-500/25" title={'Crear nueva pista vacía de ' + lane.kind}>{t('studio.laneAdd')}</button>
 <button type="button" onClick={() => { deleteTimelineLane(lane.id); setOpenLaneMenuId(null); }} className="flex h-7 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-xs text-slate-400 transition hover:border-rose-500/60 hover:bg-rose-500/20 hover:text-rose-200" title="Eliminar esta pista">🗑️</button>
 </div>
 {(lane.kind === 'audio' || lane.kind === 'video') && (
@@ -6180,7 +6446,7 @@ document.body
     >
       <div className="mb-1 flex items-center justify-between border-b border-slate-800/80 px-2.5 py-1.5">
         <span className="text-[10px] font-black uppercase tracking-wider text-cyan-400">
-          {ctxMenu.target === 'item' ? '🎬 Opciones del Clip' : '📍 Opciones de Pista'}
+          {ctxMenu.target === 'item' ? t('studio.ctxTitle') : t('studio.ctxLaneTitle')}
         </span>
         <span className="font-mono text-[10px] text-slate-400">{formatTime(ctxMenu.timeAtCursor)}</span>
       </div>
@@ -6192,7 +6458,7 @@ document.body
             onClick={() => copySelected(ctxMenu.itemType, ctxMenu.itemId)}
             className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-slate-200 transition hover:bg-cyan-500/15 hover:text-cyan-200"
           >
-            <span>📋 Copiar</span>
+            <span>{t('studio.actions.copy')}</span>
             <span className="font-mono text-[10px] text-slate-500">Ctrl+C</span>
           </button>
 
@@ -6201,7 +6467,7 @@ document.body
             onClick={() => duplicateItem(ctxMenu.itemType, ctxMenu.itemId)}
             className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-slate-200 transition hover:bg-violet-500/15 hover:text-violet-200"
           >
-            <span>📑 Duplicar al lado</span>
+            <span>{t('studio.ctxDupNext')}</span>
             <span className="font-mono text-[10px] text-slate-500">Ctrl+D</span>
           </button>
 
@@ -6211,7 +6477,7 @@ document.body
               onClick={() => pasteClipboard({ targetTime: ctxMenu.timeAtCursor, targetLaneKind: ctxMenu.laneKind, targetLaneId: ctxMenu.laneId })}
               className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/15"
             >
-              <span>📥 Pegar aquí</span>
+              <span>{t('studio.ctxPasteHere')}</span>
               <span className="font-mono text-[10px] text-emerald-400/80">Ctrl+V</span>
             </button>
           )}
@@ -6225,7 +6491,7 @@ document.body
             }}
             className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-slate-200 transition hover:bg-slate-800"
           >
-            <span>✂️ Dividir aquí</span>
+            <span>{t('studio.ctxSplitHere')}</span>
             <span className="font-mono text-[10px] text-slate-500">{formatTime(ctxMenu.timeAtCursor)}</span>
           </button>
 
@@ -6292,7 +6558,7 @@ document.body
             }}
             className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-rose-300 transition hover:bg-rose-500/15"
           >
-            <span>🗑️ Eliminar</span>
+            <span>{t('studio.ctxDelete')}</span>
             <span className="font-mono text-[10px] text-rose-400/70">Supr</span>
           </button>
         </div>
@@ -6310,16 +6576,16 @@ document.body
               {clipboardItem
                 ? `📥 Pegar ${
                     clipboardItem.kind === 'clip'
-                      ? 'Video en V1'
+                      ? t('studio.pasteVideo')
                       : clipboardItem.kind === 'image'
-                      ? 'Imagen'
+                      ? t('studio.pasteImage')
                       : clipboardItem.kind === 'text'
-                      ? 'Texto'
+                      ? t('studio.pasteText')
                       : clipboardItem.kind === 'video'
-                      ? 'Superposición'
-                      : 'Audio'
-                  } aquí`
-                : '📥 Pegar (portapapeles vacío)'}
+                      ? t('studio.pasteOverlay')
+                      : t('studio.pasteAudio')
+                  } ${t('studio.pasteHereSuffix')}`
+                : t('studio.ctxPasteEmpty')}
             </span>
             <span className="ml-1 shrink-0 font-mono text-[10px] text-slate-400">Ctrl+V</span>
           </button>
@@ -6332,7 +6598,7 @@ document.body
             }}
             className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-slate-300 transition hover:bg-slate-800"
           >
-            <span>🎯 Mover cabezal aquí</span>
+            <span>{t('studio.ctxMoveHead')}</span>
             <span className="font-mono text-[10px] text-slate-500">{formatTime(ctxMenu.timeAtCursor)}</span>
           </button>
 
@@ -6347,7 +6613,7 @@ document.body
                 }}
                 className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-slate-300 transition hover:bg-slate-800"
               >
-                <span>➕ Nueva pista vacía</span>
+                <span>{t('studio.ctxNewLane')}</span>
               </button>
               {ctxMenu.laneId && (
                 <button
@@ -6358,7 +6624,7 @@ document.body
                   }}
                   className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-violet-200 transition hover:bg-violet-500/15"
                 >
-                  <span>📑 Duplicar pista con contenido</span>
+                  <span>{t('studio.ctxDupLane')}</span>
                 </button>
               )}
             </>
@@ -6392,8 +6658,8 @@ document.body
 {dragOver && (
         <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-cyan-400/10">
           <div className="rounded-2xl border-2 border-dashed border-cyan-400 bg-slate-950/95 px-10 py-6 text-center shadow-2xl shadow-cyan-500/20">
-            <p className="text-lg font-bold text-cyan-300">Soltá para agregar</p>
-            <p className="mt-1 text-xs text-slate-400">Videos → pista de video · Imágenes → pista de imagen · Audios → pista de audio</p>
+            <p className="text-lg font-bold text-cyan-300">{t('studio.empty.dropBig')}</p>
+            <p className="mt-1 text-xs text-slate-400">{t('studio.empty.dropHint')}</p>
           </div>
         </div>
       )}
@@ -6405,30 +6671,30 @@ document.body
             <div className={cx('flex min-h-0 flex-1 flex-col gap-2 lg:grid lg:flex-1 lg:grid-cols-[116px_1fr_clamp(300px,26vw,380px)] lg:grid-rows-[minmax(0,1fr)_auto] lg:gap-4', propsOpen && 'flex-1 [@media(orientation:landscape)_and_(max-width:1023px)]:flex-none')}>
         {/* ===== RAIL LATERAL (solo desktop) ===== */}
 <aside className="hidden shrink-0 flex-row gap-2 overflow-hidden rounded-xl border border-slate-800 bg-slate-900/50 p-2 lg:flex lg:min-h-0 lg:flex-col lg:gap-1 lg:order-1">
-<button onClick={() => fileInputRef.current?.click()} title="Agregar video"
+<button onClick={() => fileInputRef.current?.click()} title={t('studio.rail.addVideo')}
 className="flex min-h-0 flex-1 flex-col items-center justify-center gap-1 rounded-lg py-1.5 text-slate-300 transition-colors hover:bg-slate-800 hover:text-cyan-300">
 <IconVideo className="h-[clamp(16px,2.6vh,26px)] w-[clamp(16px,2.6vh,26px)] shrink-0" />
-<span className="w-full truncate whitespace-nowrap px-1 text-center text-[clamp(8px,1.3vh,11px)] font-semibold leading-tight">+ Video</span>
+<span className="w-full truncate whitespace-nowrap px-1 text-center text-[clamp(8px,1.3vh,11px)] font-semibold leading-tight">{t('studio.rail.video')}</span>
 </button>
-<button onClick={() => imageInputRef.current?.click()} title="Agregar imagen"
+<button onClick={() => imageInputRef.current?.click()} title={t('studio.rail.addImage')}
 className="flex min-h-0 flex-1 flex-col items-center justify-center gap-1 rounded-lg py-1.5 text-slate-300 transition-colors hover:bg-slate-800 hover:text-pink-300">
 <IconImage className="h-[clamp(16px,2.6vh,26px)] w-[clamp(16px,2.6vh,26px)] shrink-0" />
-<span className="w-full truncate whitespace-nowrap px-1 text-center text-[clamp(8px,1.3vh,11px)] font-semibold leading-tight">+ Imagen</span>
+<span className="w-full truncate whitespace-nowrap px-1 text-center text-[clamp(8px,1.3vh,11px)] font-semibold leading-tight">{t('studio.rail.image')}</span>
 </button>
-<button onClick={addTextOverlay} title="Agregar texto"
+<button onClick={addTextOverlay} title={t('studio.rail.addText')}
 className="flex min-h-0 flex-1 flex-col items-center justify-center gap-1 rounded-lg py-1.5 text-slate-300 transition-colors hover:bg-slate-800 hover:text-fuchsia-300">
 <IconText className="h-[clamp(16px,2.6vh,26px)] w-[clamp(16px,2.6vh,26px)] shrink-0" />
-<span className="w-full truncate whitespace-nowrap px-1 text-center text-[clamp(8px,1.3vh,11px)] font-semibold leading-tight">+ Texto</span>
+<span className="w-full truncate whitespace-nowrap px-1 text-center text-[clamp(8px,1.3vh,11px)] font-semibold leading-tight">{t('studio.rail.text')}</span>
 </button>
-<button onClick={() => audioInputRef.current?.click()} title="Agregar audio"
+<button onClick={() => audioInputRef.current?.click()} title={t('studio.rail.addAudio')}
 className="flex min-h-0 flex-1 flex-col items-center justify-center gap-1 rounded-lg py-1.5 text-slate-300 transition-colors hover:bg-slate-800 hover:text-green-300">
 <IconAudio className="h-[clamp(16px,2.6vh,26px)] w-[clamp(16px,2.6vh,26px)] shrink-0" />
-<span className="w-full truncate whitespace-nowrap px-1 text-center text-[clamp(8px,1.3vh,11px)] font-semibold leading-tight">+ Audio</span>
+<span className="w-full truncate whitespace-nowrap px-1 text-center text-[clamp(8px,1.3vh,11px)] font-semibold leading-tight">{t('studio.rail.audio')}</span>
 </button>
 <button onClick={() => voInputRef.current?.click()} title="Superponer: agregá una capa de video"
 className="flex min-h-0 flex-1 flex-col items-center justify-center gap-1 rounded-lg py-1.5 text-slate-300 transition-colors hover:bg-slate-800 hover:text-amber-300">
 <IconSuperponer className="h-[clamp(16px,2.6vh,26px)] w-[clamp(16px,2.6vh,26px)] shrink-0" />
-<span className="w-full truncate whitespace-nowrap px-1 text-center text-[clamp(8px,1.3vh,11px)] font-semibold leading-tight">+ Superponer</span>
+<span className="w-full truncate whitespace-nowrap px-1 text-center text-[clamp(8px,1.3vh,11px)] font-semibold leading-tight">{t('studio.rail.overlay')}</span>
 </button>
 </aside>
                        <div ref={previewBoxRef} className={fsMode !== 'none' ? 'fixed inset-0 z-[400] h-full w-full overflow-hidden bg-black' : 'relative min-h-[150px] flex-1 overflow-hidden rounded-xl border border-slate-800 bg-black sm:min-h-[180px] [@media(orientation:landscape)_and_(max-width:1023px)]:h-[42dvh] [@media(orientation:landscape)_and_(max-width:1023px)]:flex-none lg:h-auto lg:min-h-0 lg:flex-none lg:order-2'}>
@@ -6496,14 +6762,15 @@ return <img src={activeImage.url} alt="Overlay" className="pointer-events-none h
                     const windowLen = activeText.end - activeText.start;
                     const localInWindow = playhead - activeText.start;
                     const an = animOffsets(activeText, playhead, REF_WIDTH, REF_HEIGHT);
+                    const subFx = activeText.kind === 'subtitulo' ? subtitleEffectOffsets(activeText, playhead, REF_HEIGHT) : { dy: 0, scale: 1, alpha: 1 };
                     let alpha = 1;
                     if (activeText.fadeIn > 0 && localInWindow < activeText.fadeIn) alpha = Math.max(localInWindow / activeText.fadeIn, 0);
                     if (activeText.fadeOut > 0 && localInWindow > windowLen - activeText.fadeOut) alpha = Math.max((windowLen - localInWindow) / activeText.fadeOut, 0);
-                    alpha *= an.alphaMul;
+                    alpha *= an.alphaMul * subFx.alpha;
                     const styleMode: SubtitleStyle = activeText.subStyle || 'static';
                     const displayStaticText = (() => {
-                      if (activeText.animIn === 'typewriter' && styleMode === 'static') {
-                        const inDur = Math.max(0.1, activeText.animInDur ?? 0.6);
+                      if ((activeText.animIn === 'typewriter' || activeText.subtitleEffect === 'typewriter') && styleMode === 'static') {
+                        const inDur = Math.max(0.1, activeText.subtitleEffect === 'typewriter' ? (activeText.subtitleEffectDur ?? 0.8) : (activeText.animInDur ?? 0.6));
                         const prog = clamp(localInWindow / inDur, 0, 1);
                         const count = Math.max(1, Math.ceil(prog * activeText.text.length));
                         return activeText.text.slice(0, count);
@@ -6517,7 +6784,7 @@ return <img src={activeImage.url} alt="Overlay" className="pointer-events-none h
                     return (
                       <div key={activeText.id} onPointerDown={(e) => startOverlayPosDrag(e, 'text', activeText.id)} onPointerMove={moveOverlayPosDrag} onPointerUp={endOverlayPosDrag}
                         className="pointer-events-auto absolute cursor-move touch-none select-none"
-                        style={{ left: activeText.x, top: activeText.y, transform: `translate(-50%, -50%) translate(${an.dx}px, ${an.dy}px) scale(${an.f})`, opacity: alpha, zIndex: paintKeyOf(activeText.laneId, activeText.kind === 'subtitulo' ? 'subtitle' : 'text', ati) }}
+                        style={{ left: activeText.x, top: activeText.y, transform: `translate(-50%, -50%) translate(${an.dx}px, ${an.dy + subFx.dy}px) scale(${an.f * subFx.scale})`, opacity: alpha, zIndex: paintKeyOf(activeText.laneId, activeText.kind === 'subtitulo' ? 'subtitle' : 'text', ati) }}
                         title="Arrastrá para mover el texto">
                         {styleMode === 'static' || words.length === 0 ? (
                           <p className="whitespace-nowrap" style={{ fontSize: activeText.size, fontWeight: activeText.bold ? 700 : 400, fontFamily: FONT_STACKS[activeText.font], color: activeText.color, textShadow: shadowCss }}>
@@ -6607,8 +6874,8 @@ src={vo.url} playsInline muted={vo.muted} preload="auto" className={cx('pointer-
           )}
           {clips.length === 0 && imageOverlays.length === 0 && audioTracks.length === 0 && videoOverlays.length === 0 && (
             <button onClick={() => fileInputRef.current?.click()} className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-slate-500 transition-colors hover:text-cyan-300">
-              <p className="text-lg font-semibold">Arrastrá tus videos, imágenes o audios acá</p>
-              <p className="text-sm">Videos → pista de video · Imágenes → pista de imagen · Audios → pista de audio</p>
+              <p className="text-lg font-semibold">{t('studio.empty.dropTitle')}</p>
+              <p className="text-sm">{t('studio.empty.dropHint')}</p>
 </button>
 )}
 {fsMode === 'none' ? (
@@ -6621,7 +6888,7 @@ src={vo.url} playsInline muted={vo.muted} preload="auto" className={cx('pointer-
 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
 </button>
 <div className="absolute inset-x-0 bottom-0 z-30 flex items-center gap-2 bg-gradient-to-t from-black/90 via-black/60 to-transparent px-3 pb-3 pt-8">
-<button onClick={togglePlay} className="rounded-lg border border-slate-700 bg-slate-950/80 p-2 text-cyan-200 backdrop-blur transition-colors hover:border-cyan-400" title={playing ? 'Pausar' : 'Reproducir'}>
+<button onClick={togglePlay} className="rounded-lg border border-slate-700 bg-slate-950/80 p-2 text-cyan-200 backdrop-blur transition-colors hover:border-cyan-400" title={playing ? t('studio.transport.pause') : t('studio.transport.play')}>
 {playing ? <IconPause className="h-5 w-5" /> : <IconPlay className="h-5 w-5" />}
 </button>
 <button onClick={() => seek(Math.max(0, playhead - 5))} className="rounded-lg border border-slate-700 bg-slate-950/80 px-2 py-2 text-[11px] font-bold text-slate-300 backdrop-blur transition-colors hover:border-cyan-400 hover:text-cyan-300" title="Retroceder 5 segundos">-5s</button>
@@ -6637,22 +6904,22 @@ src={vo.url} playsInline muted={vo.muted} preload="auto" className={cx('pointer-
       <div className="flex shrink-0 flex-wrap items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900/60 px-2 py-1.5 lg:order-4 lg:col-span-3 lg:gap-2 lg:px-3 lg:py-2">
         {/* Cluster móvil: tiempo + play gigante + saltos */}
                                 <div className="flex w-full items-center gap-1.5 lg:hidden">
-          <button onClick={togglePlay} disabled={projectDuration === 0} className="relative z-10 -my-4 h-14 w-14 shrink-0 transition-transform active:scale-95 disabled:opacity-40" title={playing ? 'Pausar' : 'Reproducir'}>
+          <button onClick={togglePlay} disabled={projectDuration === 0} className="relative z-10 -my-4 h-14 w-14 shrink-0 transition-transform active:scale-95 disabled:opacity-40" title={playing ? t('studio.transport.pause') : t('studio.transport.play')}>
             {playing ? <IconPauseCorel className="h-full w-full drop-shadow-[0_6px_16px_rgba(131,58,236,0.45)]" /> : <IconPlayCorel className="h-full w-full drop-shadow-[0_6px_16px_rgba(131,58,236,0.45)]" />}
           </button>
-          <button onClick={() => seek(0)} disabled={projectDuration === 0} className="flex shrink-0 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 p-1.5 text-slate-200 disabled:opacity-40" title="Ir al inicio"><IconSkipBack className="h-3.5 w-3.5" /></button>
-          <button onClick={() => seek(projectDuration)} disabled={projectDuration === 0} className="flex shrink-0 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 p-1.5 text-slate-200 disabled:opacity-40" title="Ir al final"><IconSkipForward className="h-3.5 w-3.5" /></button>
+          <button onClick={() => seek(0)} disabled={projectDuration === 0} className="flex shrink-0 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 p-1.5 text-slate-200 disabled:opacity-40" title={t('studio.transport.start')}><IconSkipBack className="h-3.5 w-3.5" /></button>
+          <button onClick={() => seek(projectDuration)} disabled={projectDuration === 0} className="flex shrink-0 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 p-1.5 text-slate-200 disabled:opacity-40" title={t('studio.transport.end')}><IconSkipForward className="h-3.5 w-3.5" /></button>
           <div className="min-w-0 flex-1 truncate whitespace-nowrap rounded-lg bg-slate-800 px-2 py-1.5 text-center font-mono text-[11px] tabular-nums text-cyan-300"><span ref={tcMobileRef}>00:00.0</span> <span className="text-slate-500">/ {formatTime(projectDuration)}</span></div>
           <button onClick={toggleProxies}
             className={`flex shrink-0 items-center gap-1 rounded-lg border px-2 py-1.5 text-[10px] font-bold transition-colors ${proxiesOn ? 'border-violet-400/60 bg-violet-500/15 text-violet-200' : 'border-slate-700 bg-slate-900 text-slate-400'}`}
-            title={proxiesOn ? 'Desactivar proxies 480p' : 'Activar proxies 480p'}>
+            title={proxiesOn ? t('studio.transport.proxiesOn') : t('studio.transport.proxiesOff')}>
             <Icon480p className="h-4 w-3.5 shrink-0" />
             <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${proxiesOn ? 'bg-green-400' : 'bg-slate-500'}`} />
-            <span className="hidden min-[400px]:inline">Proxies</span>
+            <span className="hidden min-[400px]:inline">{t('studio.transport.proxies')}</span>
           </button>
         </div>
-                        <button onClick={() => seek(0)} disabled={projectDuration === 0} className="hidden items-center justify-center rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-slate-200 transition-colors hover:border-cyan-400 hover:text-cyan-400 disabled:opacity-40 lg:flex" title="Ir al inicio"><IconSkipBack className="h-4 w-4" /></button>
-        <button onClick={togglePlay} disabled={projectDuration === 0} className="relative z-10 -my-5 hidden h-16 w-16 shrink-0 items-center justify-center transition-transform hover:scale-[1.04] active:scale-95 disabled:opacity-40 lg:flex" title={playing ? 'Pausar' : 'Reproducir'}>
+                        <button onClick={() => seek(0)} disabled={projectDuration === 0} className="hidden items-center justify-center rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-slate-200 transition-colors hover:border-cyan-400 hover:text-cyan-400 disabled:opacity-40 lg:flex" title={t('studio.transport.start')}><IconSkipBack className="h-4 w-4" /></button>
+        <button onClick={togglePlay} disabled={projectDuration === 0} className="relative z-10 -my-5 hidden h-16 w-16 shrink-0 items-center justify-center transition-transform hover:scale-[1.04] active:scale-95 disabled:opacity-40 lg:flex" title={playing ? t('studio.transport.pause') : t('studio.transport.play')}>
 {playing ? <IconPauseCorel className="h-full w-full drop-shadow-[0_6px_16px_rgba(131,58,236,0.45)]" /> : <IconPlayCorel className="h-full w-full drop-shadow-[0_6px_16px_rgba(131,58,236,0.45)]" />}
 </button>
                 <div className="hidden rounded-lg bg-slate-800 px-3 py-2 font-mono text-sm text-cyan-300 lg:block"><span ref={tcDesktopRef}>00:00.0</span> <span className="text-slate-500">/ {formatTime(projectDuration)}</span></div>
@@ -6661,28 +6928,28 @@ src={vo.url} playsInline muted={vo.muted} preload="auto" className={cx('pointer-
           {(Object.keys(RATIO_PRESETS) as AspectRatio[]).map((r) => (
             <button key={r} onClick={() => setExportSettings((s) => ({ ...s, ratio: r }))} disabled={exporting}
               className={`rounded px-2 py-1 text-xs font-bold transition ${exportSettings.ratio === r ? 'bg-gradient-to-r from-cyan-500 to-violet-500 text-black shadow-sm shadow-cyan-500/30' : 'text-slate-300 hover:bg-slate-800'} disabled:opacity-50`}
-              title={RATIO_PRESETS[r].label}>{r}</button>
+              title={t('studio.transport.ratio') + ' ' + r}>{r}</button>
           ))}
         </div>
         <div className="hidden items-center gap-0.5 rounded-lg border border-slate-700 bg-slate-900/50 p-1 lg:flex">
                     <button onClick={() => setExportSettings((s) => ({ ...s, fit: 'adaptar' }))} disabled={exporting}
             className={`flex items-center gap-1 rounded px-2.5 py-1 text-xs font-bold transition ${exportSettings.fit === 'adaptar' ? 'bg-gradient-to-r from-cyan-500 to-violet-500 text-black shadow-sm shadow-cyan-500/30' : 'text-slate-300 hover:bg-slate-800'} disabled:opacity-50`}
-            title="El video entra completo (letterbox)"><IconFit className="h-3.5 w-3.5" /> Adaptar</button>
+            title={t('studio.transport.fitTip')}><IconFit className="h-3.5 w-3.5" /> {t('studio.transport.fit')}</button>
           <button onClick={() => { setExportSettings((s) => ({ ...s, fit: 'recortar' })); showToast('✂️ Modo Recortar: arrastrá el video en el preview para reencuadrar', 'info'); }} disabled={exporting}
             className={`flex items-center gap-1 rounded px-2.5 py-1 text-xs font-bold transition ${exportSettings.fit === 'recortar' ? 'bg-gradient-to-r from-cyan-500 to-violet-500 text-black shadow-sm shadow-cyan-500/30' : 'text-slate-300 hover:bg-slate-800'} disabled:opacity-50`}
-            title="El video cubre todo el canvas (recorta sobrantes)"><IconCrop className="h-3.5 w-3.5" /> Recortar</button>
+            title={t('studio.transport.cropTip')}><IconCrop className="h-3.5 w-3.5" /> {t('studio.transport.crop')}</button>
         </div>
         <div className="mx-1 hidden h-6 w-px bg-slate-700 lg:block" />
-                <button onClick={undo} disabled={historyPast.current.length === 0} className="hidden items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm font-semibold text-slate-200 transition-colors hover:border-cyan-400 hover:text-cyan-400 disabled:opacity-40 lg:flex" title="Deshacer (Ctrl+Z)"><IconUndo className="h-4 w-4" /> Deshacer</button>
-        <button onClick={redo} disabled={historyFuture.current.length === 0} className="hidden items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm font-semibold text-slate-200 transition-colors hover:border-cyan-400 hover:text-cyan-400 disabled:opacity-40 lg:flex" title="Rehacer (Ctrl+Shift+Z)"><IconRedo className="h-4 w-4" /> Rehacer</button>
-        <button onClick={splitAtPlayhead} disabled={!selectedClip && !selectedImage && !selectedText && !selectedAudio} className="hidden items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm font-semibold text-slate-200 transition-colors hover:border-cyan-400 hover:text-cyan-400 disabled:opacity-40 lg:flex"><IconScissors className="h-4 w-4" /> Dividir</button>
-        <button onClick={deleteSelected} disabled={!selectedClip && !selectedImage && !selectedText && !selectedAudio} className="hidden items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm font-semibold text-slate-200 transition-colors hover:border-red-400 hover:text-red-400 disabled:opacity-40 lg:flex"><IconTrash className="h-4 w-4" /> Eliminar</button>
+                <button onClick={undo} disabled={historyPast.current.length === 0} className="hidden items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm font-semibold text-slate-200 transition-colors hover:border-cyan-400 hover:text-cyan-400 disabled:opacity-40 lg:flex" title="Deshacer (Ctrl+Z)"><IconUndo className="h-4 w-4" /> {t('studio.actions.undo')}</button>
+        <button onClick={redo} disabled={historyFuture.current.length === 0} className="hidden items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm font-semibold text-slate-200 transition-colors hover:border-cyan-400 hover:text-cyan-400 disabled:opacity-40 lg:flex" title="Rehacer (Ctrl+Shift+Z)"><IconRedo className="h-4 w-4" /> {t('studio.actions.redo')}</button>
+        <button onClick={splitAtPlayhead} disabled={!selectedClip && !selectedImage && !selectedText && !selectedAudio} className="hidden items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm font-semibold text-slate-200 transition-colors hover:border-cyan-400 hover:text-cyan-400 disabled:opacity-40 lg:flex"><IconScissors className="h-4 w-4" /> {t('studio.actions.split')}</button>
+        <button onClick={deleteSelected} disabled={!selectedClip && !selectedImage && !selectedText && !selectedAudio} className="hidden items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm font-semibold text-slate-200 transition-colors hover:border-red-400 hover:text-red-400 disabled:opacity-40 lg:flex"><IconTrash className="h-4 w-4" /> {t('studio.actions.delete')}</button>
        <div className="hidden flex-1 lg:block" />
         <button onClick={togglePreviewTransitions} disabled={clips.length < 2}
           className={`hidden items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors lg:flex ${previewTransitions ? (previewRenderStatus.rendering ? 'border-amber-400 bg-amber-500/20 text-amber-200' : 'border-green-400 bg-green-500/20 text-green-200') : 'border-slate-700 bg-slate-900 text-slate-200 hover:border-violet-400 hover:text-violet-300'} disabled:opacity-40`}
           title="Previsualizar las transiciones con render real del solape. Se desactiva solo si editás la pista de video.">
           <span className={`inline-block h-2.5 w-2.5 rounded-full ${previewTransitions ? (previewRenderStatus.rendering ? 'animate-pulse bg-amber-400' : 'bg-green-400') : 'bg-red-500'}`} />
-                              {previewTransitions && previewRenderStatus.rendering ? <><IconSparkles className="h-4 w-4 animate-pulse" /> Render {previewPercent}%</> : <><IconSparkles className="h-4 w-4" /> Previsualizar transiciones</>}
+                              {previewTransitions && previewRenderStatus.rendering ? <><IconSparkles className="h-4 w-4 animate-pulse" /> Render {previewPercent}%</> : <><IconSparkles className="h-4 w-4" /> {t('studio.transport.previewTrans')}</>}
         </button>
       </div>
 
@@ -6691,37 +6958,37 @@ src={vo.url} playsInline muted={vo.muted} preload="auto" className={cx('pointer-
           <div className="hidden shrink-0 items-stretch gap-2 lg:flex">
             <button onClick={openExportModal} disabled={projectDuration === 0 || exporting}
               className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-green-500 to-emerald-500 px-4 py-3 text-sm font-black text-black transition-transform hover:scale-[1.02] disabled:opacity-40 disabled:hover:scale-100"
-              title="Exportar el proyecto">
+              title={t('studio.actions.export')}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true">
                 <path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M5 21h14" />
               </svg>
-              {exporting ? `Exportando ${exportProgress?.percent ?? 0}%` : 'Exportar'}
-            </button>
+           {exporting ? t('studio.actions.exporting', { n: exportProgress?.percent ?? 0 }) : t('studio.actions.export')}
+         </button>
             <button onClick={newProject} disabled={exporting}
               className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-500 to-indigo-500 px-4 py-3 text-sm font-black text-white transition-transform hover:scale-[1.02] disabled:opacity-40 disabled:hover:scale-100"
-              title="Proyecto nuevo (descarta el actual)">
+              title={t('studio.modal.newProject')}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" className="h-4 w-4" aria-hidden="true">
                 <path d="M12 5v14M5 12h14" />
               </svg>
-              Nuevo
+              {t('studio.actions.new')}
             </button>
           </div>
                     
 <aside className={cx('flex flex-col overflow-hidden rounded-xl border border-slate-800 bg-slate-900/50 lg:min-h-0 lg:flex-1 [@media(orientation:landscape)_and_(max-width:1023px)]:hidden', propsOpen ? 'min-h-0 flex-1' : 'shrink-0 lg:shrink')}>
 <div className="flex shrink-0 items-center gap-1 border-b border-slate-800 p-1.5 lg:hidden">
-{propsTabs.map((t) => (
-<button key={t.id} onClick={() => { if (propsTab === t.id && propsOpen) { setPropsOpen(false); } else { setPropsTab(t.id); setPropsOpen(true); } }}
-className={cx('flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-lg py-1.5 transition-colors', propsTab === t.id && propsOpen ? 'bg-cyan-500/15 text-cyan-300' : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200')} title={t.label}>
-{t.icon}<span className="w-full truncate text-center text-[8px] font-semibold leading-none">{t.label}</span>
+{propsTabs.map((tab) => (
+<button key={tab.id} onClick={() => { if (propsTab === tab.id && propsOpen) { setPropsOpen(false); } else { setPropsTab(tab.id); setPropsOpen(true); } }}
+className={cx('flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-lg py-1.5 transition-colors', propsTab === tab.id && propsOpen ? 'bg-cyan-500/15 text-cyan-300' : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200')} title={tab.label}>
+{tab.icon}<span className="w-full truncate text-center text-[8px] font-semibold leading-none">{tab.label}</span>
 </button>
 ))}
 </div>
 <div className={cx('min-h-0 flex-1 lg:flex', propsOpen ? 'flex' : 'hidden')}>
 <div className="hidden w-[86px] shrink-0 flex-col gap-1 overflow-y-auto border-r border-slate-800 bg-slate-950/40 p-1.5 lg:flex lg:w-[clamp(72px,7vw,104px)] lg:gap-[clamp(2px,0.6vh,6px)] lg:p-[clamp(4px,1vh,8px)]">
-{propsTabs.map((t) => (
-<button key={t.id} onClick={() => setPropsTab(t.id)}
-className={cx('flex min-h-0 flex-1 flex-col items-center justify-center gap-[clamp(2px,0.6vh,6px)] rounded-lg border py-1 transition-colors', propsTab === t.id ? 'border-cyan-400/60 bg-cyan-500/10 text-cyan-300' : 'border-transparent text-slate-400 hover:bg-slate-800/60 hover:text-slate-200')} title={t.label}>
-{t.icon}<span className="w-full truncate px-1 text-center text-[clamp(7px,1.1vh,10px)] font-semibold leading-none">{t.label}</span>
+{propsTabs.map((tab) => (
+<button key={tab.id} onClick={() => setPropsTab(tab.id)}
+className={cx('flex min-h-0 flex-1 flex-col items-center justify-center gap-[clamp(2px,0.6vh,6px)] rounded-lg border py-1 transition-colors', propsTab === tab.id ? 'border-cyan-400/60 bg-cyan-500/10 text-cyan-300' : 'border-transparent text-slate-400 hover:bg-slate-800/60 hover:text-slate-200')} title={tab.label}>
+{tab.icon}<span className="w-full truncate px-1 text-center text-[clamp(7px,1.1vh,10px)] font-semibold leading-none">{tab.label}</span>
 </button>
 ))}
 </div>
@@ -6740,16 +7007,16 @@ className={cx('flex min-h-0 flex-1 flex-col items-center justify-center gap-[cla
 </div>
 {isCover && (
 <div className="space-y-2 rounded-lg border border-cyan-500/30 bg-cyan-500/10 p-2">
-<p className="text-[11px] font-semibold text-cyan-200">✂️ Encuadre (modo Recortar)</p>
+<p className="text-[11px] font-semibold text-cyan-200">{t('studio.inspector.framing')}</p>
 <label className="block select-none text-xs text-slate-400">Horizontal: {Math.round(selectedClip.cropX * 100)}%<input type="range" min={0} max={1} step={0.01} value={selectedClip.cropX} onChange={(e) => updateClip(selectedClip.id, { cropX: Number(e.target.value) })} className="mt-1 w-full accent-cyan-400" /></label>
 <label className="block select-none text-xs text-slate-400">Vertical: {Math.round(selectedClip.cropY * 100)}%<input type="range" min={0} max={1} step={0.01} value={selectedClip.cropY} onChange={(e) => updateClip(selectedClip.id, { cropY: Number(e.target.value) })} className="mt-1 w-full accent-cyan-400" /></label>
-<button onClick={() => updateClip(selectedClip.id, { cropX: 0.5, cropY: 0.5 })} className="w-full rounded-lg border border-slate-700 bg-slate-900 py-1.5 text-xs font-semibold text-slate-300 transition-colors hover:border-cyan-400 hover:text-cyan-400">⌖ Centrar encuadre</button>
+<button onClick={() => updateClip(selectedClip.id, { cropX: 0.5, cropY: 0.5 })} className="w-full rounded-lg border border-slate-700 bg-slate-900 py-1.5 text-xs font-semibold text-slate-300 transition-colors hover:border-cyan-400 hover:text-cyan-400">{t('studio.inspector.center')}</button>
 </div>
 )}
 <p className="text-[11px] leading-relaxed text-slate-500">En timeline: {effLen(selectedClip).toFixed(1)}s{selectedClip.speed !== 1 ? ' · ' + selectedClip.speed + 'x' : ''}</p>
 </>)}
 {propsTab === 'inspector' && selectedText && (<>
-<p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{selectedText.kind === 'subtitulo' ? 'Subtítulo' : 'Texto'}</p>
+<p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{selectedText.kind === 'subtitulo' ? 'Subtítulo' : t('studio.pasteText')}</p>
 <input type="text" value={selectedText.text} onChange={(e) => updateTextOverlay(selectedText.id, { text: e.target.value })} className="w-full rounded-lg bg-slate-800 px-3 py-2 text-sm text-white outline-none focus:ring-2 focus:ring-fuchsia-400" />
 <select value={selectedText.font} onChange={(e) => updateTextOverlay(selectedText.id, { font: e.target.value as TextOverlay['font'] })} className="w-full rounded-lg bg-slate-800 px-2 py-2 text-sm text-slate-200 outline-none focus:ring-2 focus:ring-fuchsia-400">
 <option value="sans">Sans (Roboto)</option><option value="serif">Serif (Merriweather)</option><option value="mono">Mono (Source Code Pro)</option><option value="roboto">Roboto</option><option value="playfair">Playfair Display</option><option value="montserrat">Montserrat</option><option value="opensans">Open Sans</option><option value="lato">Lato</option><option value="oswald">Oswald</option><option value="raleway">Raleway</option><option value="poppins">Poppins</option><option value="merriweather">Merriweather</option><option value="nunito">Nunito</option>
@@ -6776,7 +7043,7 @@ className={cx('flex min-h-0 flex-1 flex-col items-center justify-center gap-[cla
 <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Audio: <span className="normal-case text-green-300">{selectedAudio.name}</span></p>
 {selectedAudio.sourceVideoId && (
 <div className="space-y-1">
-<p className="text-[11px] text-slate-500">{selectedAudio.released ? '🔓 Liberado: edición independiente' : '🔗 Vinculado: sigue trim/move/velocidad/dividir del clip'}</p>
+<p className="text-[11px] text-slate-500">{selectedAudio.released ? t('studio.inspector.released') : t('studio.inspector.linked')}</p>
 <button onClick={() => toggleRelease(selectedAudio.id)} className="w-full rounded-lg border border-slate-700 bg-slate-900 py-1.5 text-xs font-semibold text-slate-300 transition-colors hover:border-green-400 hover:text-green-300">{selectedAudio.released ? '🔗 Re-vincular al video' : '🔓 Liberar audio'}</button>
 </div>
 )}
@@ -6785,29 +7052,29 @@ className={cx('flex min-h-0 flex-1 flex-col items-center justify-center gap-[cla
 <p className="text-[11px] leading-relaxed text-slate-500">De {selectedAudio.start.toFixed(1)}s a {(selectedAudio.start + selectedAudio.duration).toFixed(1)}s</p>
 </>)}
 {propsTab === 'estilo' && selectedClip && (<>
-<label className="block select-none text-xs text-slate-400">🎞 Filtro de color
+<label className="block select-none text-xs text-slate-400">{t('studio.style.colorFilter')}
 <select value={selectedClip.filter || 'none'} onChange={(e) => updateClip(selectedClip.id, { filter: e.target.value as FilterType })} className="mt-1 w-full rounded-lg bg-slate-800 px-2 py-2 text-sm text-slate-200 outline-none focus:ring-2 focus:ring-cyan-400">
-{FILTERS.map((f) => (<option key={f.id} value={f.id}>{f.label}</option>))}
+{FILTERS.map((f) => (<option key={f.id} value={f.id}>{t('studio.filters.' + f.id)}</option>))}
 </select>
 </label>
-<p className="text-[11px] leading-relaxed text-slate-500">{FILTERS.find((f) => f.id === (selectedClip.filter || 'none'))?.desc}</p>
-<p className="pt-1 text-[10px] font-black uppercase tracking-wider text-cyan-300">Ajustes manuales</p>
+<p className="text-[11px] leading-relaxed text-slate-500">{t('studio.filters.' + (selectedClip.filter || 'none'))}</p>
+<p className="pt-1 text-[10px] font-black uppercase tracking-wider text-cyan-300">{t('studio.style.manual')}</p>
 <label className="block select-none text-xs text-slate-400">☀️ Brillo: {Math.round((effSpec(selectedClip).b ?? 1) * 100)}%<input type="range" min={0.5} max={1.5} step={0.05} value={effSpec(selectedClip).b ?? 1} onChange={(e) => updateClip(selectedClip.id, { adjust: { ...(selectedClip.adjust || {}), b: Number(e.target.value) } })} className="mt-1 w-full accent-cyan-400" /></label>
 <label className="block select-none text-xs text-slate-400">🎚 Contraste: {Math.round((effSpec(selectedClip).c ?? 1) * 100)}%<input type="range" min={0.5} max={1.5} step={0.05} value={effSpec(selectedClip).c ?? 1} onChange={(e) => updateClip(selectedClip.id, { adjust: { ...(selectedClip.adjust || {}), c: Number(e.target.value) } })} className="mt-1 w-full accent-cyan-400" /></label>
 <label className="block select-none text-xs text-slate-400">🎨 Saturación: {Math.round((effSpec(selectedClip).s ?? 1) * 100)}%<input type="range" min={0} max={2} step={0.05} value={effSpec(selectedClip).s ?? 1} onChange={(e) => updateClip(selectedClip.id, { adjust: { ...(selectedClip.adjust || {}), s: Number(e.target.value) } })} className="mt-1 w-full accent-cyan-400" /></label>
 <label className="block select-none text-xs text-slate-400">🌈 Tono: {Math.round(effSpec(selectedClip).h ?? 0)}°<input type="range" min={-180} max={180} step={5} value={effSpec(selectedClip).h ?? 0} onChange={(e) => updateClip(selectedClip.id, { adjust: { ...(selectedClip.adjust || {}), h: Number(e.target.value) } })} className="mt-1 w-full accent-cyan-400" /></label>
 <label className="block select-none text-xs text-slate-400">💧 Desenfoque: {(effSpec(selectedClip).blur ?? 0).toFixed(1)}px<input type="range" min={0} max={10} step={0.5} value={effSpec(selectedClip).blur ?? 0} onChange={(e) => updateClip(selectedClip.id, { adjust: { ...(selectedClip.adjust || {}), blur: Number(e.target.value) } })} className="mt-1 w-full accent-cyan-400" /></label>
-<button onClick={() => updateClip(selectedClip.id, { adjust: {} })} className="w-full rounded-lg border border-slate-700 bg-slate-900 py-1.5 text-xs font-semibold text-slate-300 transition-colors hover:border-cyan-400 hover:text-cyan-400" title="Vuelve al preset elegido sin ajustes manuales">↺ Resetear ajustes manuales</button>
+<button onClick={() => updateClip(selectedClip.id, { adjust: {} })} className="w-full rounded-lg border border-slate-700 bg-slate-900 py-1.5 text-xs font-semibold text-slate-300 transition-colors hover:border-cyan-400 hover:text-cyan-400" title="Vuelve al preset elegido sin ajustes manuales">{t('studio.style.reset')}</button>
 </>)}
 {propsTab === 'estilo' && selectedText && (<>
-<label className="block select-none text-xs text-slate-400">Color principal del texto</label>
+<label className="block select-none text-xs text-slate-400">{t('studio.inspector.mainColor')}</label>
 <input type="color" value={selectedText.color} onChange={(e) => updateTextOverlay(selectedText.id, { color: e.target.value })} className="h-9 w-full cursor-pointer rounded-lg border border-slate-700 bg-slate-800 p-1" />
-<button onClick={() => updateTextOverlay(selectedText.id, { outline: !selectedText.outline })} className={cx('w-full rounded-lg py-2 text-xs font-semibold transition-colors', selectedText.outline ? 'border border-fuchsia-400/40 bg-fuchsia-500/20 text-fuchsia-200' : 'border border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700')}>{selectedText.outline ? '🔲 Contorno negro: ON' : '🔲 Contorno negro: OFF'}</button>
+<button onClick={() => updateTextOverlay(selectedText.id, { outline: !selectedText.outline })} className={cx('w-full rounded-lg py-2 text-xs font-semibold transition-colors', selectedText.outline ? 'border border-fuchsia-400/40 bg-fuchsia-500/20 text-fuchsia-200' : 'border border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700')}>{selectedText.outline ? t('studio.inspector.outlineOn') : t('studio.inspector.outlineOff')}</button>
 
 {/* ===== SOMBRA PARALELA ESFUMADA ===== */}
 <div className="space-y-2.5 border-t border-slate-800 pt-3">
   <div className="flex items-center justify-between gap-2">
-    <p className="truncate text-[10px] font-black uppercase tracking-wider text-cyan-300">🌑 Sombra paralela (Esfumada)</p>
+    <p className="truncate text-[10px] font-black uppercase tracking-wider text-cyan-300">{t('studio.style.shadow')}</p>
     <button
       type="button"
       onClick={() =>
@@ -6826,7 +7093,7 @@ className={cx('flex min-h-0 flex-1 flex-col items-center justify-center gap-[cla
           : 'border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200'
       )}
     >
-      {selectedText.shadow ? 'Activa ✓' : 'Desactivada'}
+      {selectedText.shadow ? t('studio.style.shadowOn') : t('studio.style.shadowOff')}
     </button>
   </div>
 
@@ -6834,14 +7101,14 @@ className={cx('flex min-h-0 flex-1 flex-col items-center justify-center gap-[cla
     <div className="space-y-2.5 rounded-lg border border-cyan-500/30 bg-cyan-500/5 p-2.5">
       <div>
         <div className="mb-1 flex items-center justify-between">
-          <span className="text-[11px] font-semibold text-slate-300">Color de sombra / resplandor</span>
+          <span className="text-[11px] font-semibold text-slate-300">{t('studio.style.shadowColor')}</span>
           <button
             type="button"
             onClick={() => updateTextOverlay(selectedText.id, { shadowX: 0, shadowY: 0 })}
             className="rounded border border-cyan-400/40 bg-cyan-500/15 px-2 py-0.5 text-[9px] font-bold text-cyan-200 transition hover:bg-cyan-500/25"
             title="Centra la sombra detrás del texto para crear un efecto de luz de neón (Glow)"
           >
-            💡 Centrar (Glow)
+            {t('studio.style.glow')}
           </button>
         </div>
         <div className="flex items-center gap-1.5">
@@ -6871,7 +7138,7 @@ className={cx('flex min-h-0 flex-1 flex-col items-center justify-center gap-[cla
       </div>
 
       <label className="block select-none text-xs text-slate-400">
-        Intensidad / Opacidad: <span className="font-mono text-cyan-300">{Math.round((selectedText.shadowOpacity ?? 0.8) * 100)}%</span>
+        {t('studio.style.intensity')} <span className="font-mono text-cyan-300">{Math.round((selectedText.shadowOpacity ?? 0.8) * 100)}%</span>
         <input
           type="range"
           min={0.1}
@@ -6885,7 +7152,7 @@ className={cx('flex min-h-0 flex-1 flex-col items-center justify-center gap-[cla
 
       <div className="grid grid-cols-2 gap-2">
         <label className="block select-none text-[11px] text-slate-400">
-          Posición X: <span className="font-mono text-cyan-300">{selectedText.shadowX ?? 4}px</span>
+          {t('studio.style.posX')} <span className="font-mono text-cyan-300">{selectedText.shadowX ?? 4}px</span>
           <input
             type="range"
             min={-25}
@@ -6897,7 +7164,7 @@ className={cx('flex min-h-0 flex-1 flex-col items-center justify-center gap-[cla
           />
         </label>
         <label className="block select-none text-[11px] text-slate-400">
-          Posición Y: <span className="font-mono text-cyan-300">{selectedText.shadowY ?? 4}px</span>
+          {t('studio.style.posY')} <span className="font-mono text-cyan-300">{selectedText.shadowY ?? 4}px</span>
           <input
             type="range"
             min={-25}
@@ -6909,19 +7176,19 @@ className={cx('flex min-h-0 flex-1 flex-col items-center justify-center gap-[cla
           />
         </label>
       </div>
-      <p className="text-[10px] leading-relaxed text-slate-500">Difuminado Gaussiano suave en 6 capas de penumbra (en preview y exportación).</p>
+      <p className="text-[10px] leading-relaxed text-slate-500">{t('studio.style.shadowNote')}</p>
     </div>
   )}
 </div>
 
 <div className="space-y-2 border-t border-slate-800 pt-3">
-  <p className="text-[10px] font-black uppercase tracking-wider text-fuchsia-300">🎤 Modo Karaoke / Hormozi</p>
+  <p className="text-[10px] font-black uppercase tracking-wider text-fuchsia-300">{t('studio.style.karaoke')}</p>
   <div className="grid grid-cols-2 gap-1.5">
     {([
-      { id: 'static', label: '📝 Estático' },
-      { id: 'karaoke-color', label: '🎤 Karaoke Color' },
-      { id: 'karaoke-box', label: '📦 Karaoke Caja' },
-      { id: 'single-word', label: '⚡ 1 Palabra' },
+      { id: 'static', label: t('studio.style.mStatic') },
+      { id: 'karaoke-color', label: t('studio.style.mColor') },
+      { id: 'karaoke-box', label: t('studio.style.mBox') },
+      { id: 'single-word', label: t('studio.style.mWord') },
     ] as { id: SubtitleStyle; label: string }[]).map((st) => {
       const cur = selectedText.subStyle || 'static';
       return (
@@ -6934,7 +7201,7 @@ className={cx('flex min-h-0 flex-1 flex-col items-center justify-center gap-[cla
   </div>
   {(selectedText.subStyle && selectedText.subStyle !== 'static') && (
     <div>
-      <label className="mb-1 block select-none text-xs text-slate-400">Color de palabra activa (Karaoke)</label>
+      <label className="mb-1 block select-none text-xs text-slate-400">{t('studio.style.activeWord')}</label>
       <div className="flex items-center gap-1.5">
         <input type="color" value={selectedText.highlightColor || '#facc15'} onChange={(e) => updateTextOverlay(selectedText.id, { highlightColor: e.target.value })} className="h-8 w-14 cursor-pointer rounded-lg border border-slate-700 bg-slate-800 p-0.5" />
         {['#facc15', '#22d3ee', '#f43f5e', '#4ade80', '#a855f7'].map((preset) => (
@@ -6946,16 +7213,22 @@ className={cx('flex min-h-0 flex-1 flex-col items-center justify-center gap-[cla
   )}
   {selectedText.kind === 'subtitulo' && (
     <button onClick={() => applyStyleToAllSubtitles(selectedText)} className="w-full rounded-lg border border-fuchsia-400/40 bg-fuchsia-500/10 py-1.5 text-xs font-semibold text-fuchsia-200 transition-colors hover:bg-fuchsia-500/20">
-      📑 Aplicar estilo y sombra a todos los subtítulos
+      {t('studio.style.applyAll')}
     </button>
   )}
 </div>
+{selectedText.kind === 'subtitulo' && (
+  <div className="rounded-xl border border-violet-400/30 bg-gradient-to-br from-violet-500/10 via-slate-900/70 to-cyan-500/5 p-3">
+    <div className="flex items-center gap-2"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-violet-500/15 text-lg text-violet-300">✦</span><div className="min-w-0 flex-1"><p className="text-xs font-black text-white">{t('studio.style.studioTitle')}</p><p className="text-[10px] text-slate-400">{t('studio.style.studioDesc')}</p></div><span className="rounded-full border border-violet-400/40 bg-violet-500/15 px-2 py-0.5 text-[9px] font-black text-violet-200">PLUS</span></div>
+    <button onClick={() => setSubtitleStudioOpen(true)} className="mt-3 w-full rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 px-3 py-2.5 text-xs font-black text-white shadow-lg shadow-violet-950/30 transition hover:brightness-110">{t('studio.style.studioOpen')}</button>
+  </div>
+)}
 </>)}
 {propsTab === 'estilo' && selectedImage && (<>
 <p className="text-[11px] font-semibold text-pink-200">🖼️ Imagen: <span className="normal-case text-pink-300">{selectedImage.name}</span></p>
 <div className="space-y-2.5 border-t border-slate-800 pt-3">
 <div className="flex items-center justify-between gap-2">
-<p className="truncate text-[10px] font-black uppercase tracking-wider text-emerald-300">🟩 Chroma Key</p>
+<p className="truncate text-[10px] font-black uppercase tracking-wider text-emerald-300">{t('studio.style.chroma')}</p>
 <button onClick={async () => {
 const nextOn = !selectedImage.chroma;
 let autoHex: string | null = null;
@@ -6974,14 +7247,14 @@ chromaBlend: selectedImage.chromaBlend ?? 0.05,
 });
 }}
 className={cx('shrink-0 rounded-lg border px-2.5 py-1 text-[10px] font-bold transition', selectedImage.chroma ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200' : 'border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200')}>
-{selectedImage.chroma ? 'Activo ✓' : 'Desactivado'}
+{selectedImage.chroma ? t('studio.style.chromaOn') : t('studio.style.chromaOff')}
 </button>
 </div>
 {selectedImage.chroma && (
 <div className="space-y-2.5 rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-2.5">
 <div className="space-y-1.5">
 <div className="flex items-center justify-between">
-<span className="text-[11px] font-semibold text-slate-300">Color de fondo:</span>
+<span className="text-[11px] font-semibold text-slate-300">{t('studio.style.bgColor')}</span>
 <button
 type="button"
 onClick={async () => {
@@ -6999,7 +7272,7 @@ showToast('⚠️ No se pudo leer la imagen para detectar el color', 'warn');
 }}
 className="rounded border border-emerald-400/50 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-200 transition hover:bg-emerald-500/25"
 title="Detecta automáticamente el color de la esquina de la imagen">
-💧 Auto-detectar
+{t('studio.style.autoDetect')}
 </button>
 </div>
 <div className="grid grid-cols-4 gap-1.5">
@@ -7039,19 +7312,19 @@ className="mt-1 w-full accent-emerald-400" />
 </div>
 </>)}
 {propsTab === 'estilo' && selectedVo && (<>
-<p className="text-[11px] font-semibold text-amber-200">Marco (efecto de forma)</p>
+<p className="text-[11px] font-semibold text-amber-200">{t('studio.style.frame')}</p>
 <div className="grid grid-cols-3 gap-1">
 {(['none', 'round', 'circle'] as OverlayShape[]).map((sh) => (
 <button key={sh} onClick={() => updateVideoOverlay(selectedVo.id, { shape: sh })}
 className={cx('truncate rounded-lg border px-1.5 py-1.5 text-center text-[10px] font-bold transition', selectedVo.shape === sh ? 'border-amber-400 bg-amber-500/20 text-amber-200' : 'border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-600')}
 title={sh === 'none' ? 'Rectangular' : sh === 'round' ? 'Bordes redondeados' : 'Circular'}>
-{sh === 'none' ? 'Rect' : sh === 'round' ? 'Redondeado' : 'Círculo'}
+{sh === 'none' ? t('studio.style.rect') : sh === 'round' ? t('studio.style.rounded') : t('studio.style.circle')}
 </button>
 ))}
 </div>
 <div className="space-y-2.5 border-t border-slate-800 pt-3">
   <div className="flex items-center justify-between gap-2">
-    <p className="truncate text-[10px] font-black uppercase tracking-wider text-emerald-300">🟩 Chroma Key</p>
+    <p className="truncate text-[10px] font-black uppercase tracking-wider text-emerald-300">{t('studio.style.chroma')}</p>
     <button onClick={() => {
       const nextOn = !selectedVo.chroma;
       const autoHex = nextOn ? sampleCornerHex(voElementsRef.current.get(selectedVo.id)) : null;
@@ -7063,14 +7336,14 @@ title={sh === 'none' ? 'Rectangular' : sh === 'round' ? 'Bordes redondeados' : '
       });
     }}
       className={cx('shrink-0 rounded-lg border px-2.5 py-1 text-[10px] font-bold transition', selectedVo.chroma ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200' : 'border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200')}>
-      {selectedVo.chroma ? 'Activo ✓' : 'Desactivado'}
+      {selectedVo.chroma ? t('studio.style.chromaOn') : t('studio.style.chromaOff')}
     </button>
   </div>
   {selectedVo.chroma && (
     <div className="space-y-2.5 rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-2.5">
       <div className="space-y-1.5">
         <div className="flex items-center justify-between">
-          <span className="text-[11px] font-semibold text-slate-300">Color de fondo:</span>
+          <span className="text-[11px] font-semibold text-slate-300">{t('studio.style.bgColor')}</span>
           <button
             type="button"
             onClick={() => {
@@ -7085,7 +7358,7 @@ title={sh === 'none' ? 'Rectangular' : sh === 'round' ? 'Bordes redondeados' : '
             className="rounded border border-emerald-400/50 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-200 transition hover:bg-emerald-500/25"
             title="Detecta automáticamente el color de la esquina del video"
           >
-            💧 Auto-detectar
+            {t('studio.style.autoDetect')}
           </button>
         </div>
         <div className="grid grid-cols-4 gap-1.5">
@@ -7130,15 +7403,15 @@ title={sh === 'none' ? 'Rectangular' : sh === 'round' ? 'Bordes redondeados' : '
 <label className="block select-none text-xs text-slate-400">Fade in: {selectedText.fadeIn.toFixed(1)}s<input type="range" min={0} max={2} step={0.1} value={selectedText.fadeIn} onChange={(e) => updateTextOverlay(selectedText.id, { fadeIn: Number(e.target.value) })} className="mt-1 w-full accent-fuchsia-400" /></label>
 <label className="block select-none text-xs text-slate-400">Fade out: {selectedText.fadeOut.toFixed(1)}s<input type="range" min={0} max={2} step={0.1} value={selectedText.fadeOut} onChange={(e) => updateTextOverlay(selectedText.id, { fadeOut: Number(e.target.value) })} className="mt-1 w-full accent-fuchsia-400" /></label>
 <div data-anim-inout="text" className="space-y-2 border-t border-slate-800 pt-3">
-  <p className="text-[10px] font-black uppercase tracking-wider text-fuchsia-300">🎬 Movimiento · entrada / salida</p>
-  <label className="block text-xs font-semibold text-slate-300">Animación de entrada
-    <AnimPicker value={selectedText.animIn || 'none'} options={TEXT_ANIM_IN_KEYS} labels={ANIM_IN_LABELS} direction="in" accent="fuchsia" onChange={(v) => updateTextOverlay(selectedText.id, { animIn: v as OverlayAnim })} />
+  <p className="text-[10px] font-black uppercase tracking-wider text-fuchsia-300">{t('studio.anim.movement')}</p>
+  <label className="block text-xs font-semibold text-slate-300">{t('studio.anim.animIn')}
+    <AnimPicker value={selectedText.animIn || 'none'} options={TEXT_ANIM_IN_KEYS} labels={Object.fromEntries(Object.keys(ANIM_IN_LABELS).map((k) => [k, t('studio.anims.' + k, undefined) || ANIM_IN_LABELS[k as OverlayAnim]])) as Record<OverlayAnim, string>} direction="in" accent="fuchsia" onChange={(v) => updateTextOverlay(selectedText.id, { animIn: v as OverlayAnim })} />
   </label>
   {selectedText.animIn && selectedText.animIn !== 'none' && (
     <label className="block select-none text-xs text-slate-400">Duración entrada: {(selectedText.animInDur ?? 0.5).toFixed(1)}s <input type="range" min={0.1} max={3} step={0.1} value={selectedText.animInDur ?? 0.5} onChange={(e) => updateTextOverlay(selectedText.id, { animInDur: Number(e.target.value) })} className="mt-1 w-full accent-fuchsia-400" /></label>
   )}
-  <label className="block text-xs font-semibold text-slate-300">Animación de salida
-    <AnimPicker value={selectedText.animOut || 'none'} options={TEXT_ANIM_OUT_KEYS} labels={ANIM_OUT_LABELS} direction="out" accent="fuchsia" onChange={(v) => updateTextOverlay(selectedText.id, { animOut: v as OverlayAnimOut })} />
+  <label className="block text-xs font-semibold text-slate-300">{t('studio.anim.animOut')}
+    <AnimPicker value={selectedText.animOut || 'none'} options={TEXT_ANIM_OUT_KEYS} labels={Object.fromEntries(Object.keys(ANIM_OUT_LABELS).map((k) => [k, t('studio.anims.' + k) || ANIM_OUT_LABELS[k as OverlayAnimOut]])) as Record<OverlayAnimOut, string>} direction="out" accent="fuchsia" onChange={(v) => updateTextOverlay(selectedText.id, { animOut: v as OverlayAnimOut })} />
   </label>
   {selectedText.animOut && selectedText.animOut !== 'none' && (
     <label className="block select-none text-xs text-slate-400">Duración salida: {(selectedText.animOutDur ?? 0.5).toFixed(1)}s <input type="range" min={0.1} max={3} step={0.1} value={selectedText.animOutDur ?? 0.5} onChange={(e) => updateTextOverlay(selectedText.id, { animOutDur: Number(e.target.value) })} className="mt-1 w-full accent-fuchsia-400" /></label>
@@ -7148,47 +7421,47 @@ title={sh === 'none' ? 'Rectangular' : sh === 'round' ? 'Bordes redondeados' : '
       📑 Aplicar animaciones y estilo <br /> a todos los subtítulos
     </button>
   )}
-  <p className="text-[10px] leading-relaxed text-slate-500">Paridad 1:1 entre el preview y el exportador de FFmpeg.</p>
+  <p className="text-[10px] leading-relaxed text-slate-500">{t('studio.anim.parity')}</p>
 </div>
 </>)}
 {propsTab === 'animacion' && selectedImage && (<>
 <label className="block select-none text-xs text-slate-400">Fade in: {selectedImage.fadeIn.toFixed(1)}s<input type="range" min={0} max={2} step={0.1} value={selectedImage.fadeIn} onChange={(e) => updateImageOverlay(selectedImage.id, { fadeIn: Number(e.target.value) })} className="mt-1 w-full accent-pink-400" /></label>
 <label className="block select-none text-xs text-slate-400">Fade out: {selectedImage.fadeOut.toFixed(1)}s<input type="range" min={0} max={2} step={0.1} value={selectedImage.fadeOut} onChange={(e) => updateImageOverlay(selectedImage.id, { fadeOut: Number(e.target.value) })} className="mt-1 w-full accent-pink-400" /></label>
 <div data-anim-inout="image" className="space-y-2 border-t border-slate-800 pt-3">
-  <p className="text-[10px] font-black uppercase tracking-wider text-pink-300">🎬 Movimiento · entrada / salida</p>
-  <label className="block text-xs font-semibold text-slate-300">Animación de entrada
-    <AnimPicker value={selectedImage.animIn || 'none'} options={MEDIA_ANIM_IN_KEYS} labels={ANIM_IN_LABELS} direction="in" accent="pink" onChange={(v) => updateImageOverlay(selectedImage.id, { animIn: v as OverlayAnim })} />
+  <p className="text-[10px] font-black uppercase tracking-wider text-pink-300">{t('studio.anim.movement')}</p>
+  <label className="block text-xs font-semibold text-slate-300">{t('studio.anim.animIn')}
+    <AnimPicker value={selectedImage.animIn || 'none'} options={MEDIA_ANIM_IN_KEYS} labels={Object.fromEntries(Object.keys(ANIM_IN_LABELS).map((k) => [k, t('studio.anims.' + k, undefined) || ANIM_IN_LABELS[k as OverlayAnim]])) as Record<OverlayAnim, string>} direction="in" accent="pink" onChange={(v) => updateImageOverlay(selectedImage.id, { animIn: v as OverlayAnim })} />
   </label>
   {selectedImage.animIn && selectedImage.animIn !== 'none' && (
     <label className="block select-none text-xs text-slate-400">Duración entrada: {(selectedImage.animInDur ?? 0.5).toFixed(1)}s <input type="range" min={0.1} max={3} step={0.1} value={selectedImage.animInDur ?? 0.5} onChange={(e) => updateImageOverlay(selectedImage.id, { animInDur: Number(e.target.value) })} className="mt-1 w-full accent-pink-400" /></label>
   )}
-  <label className="block text-xs font-semibold text-slate-300">Animación de salida
-    <AnimPicker value={selectedImage.animOut || 'none'} options={MEDIA_ANIM_OUT_KEYS} labels={ANIM_OUT_LABELS} direction="out" accent="pink" onChange={(v) => updateImageOverlay(selectedImage.id, { animOut: v as OverlayAnimOut })} />
+  <label className="block text-xs font-semibold text-slate-300">{t('studio.anim.animOut')}
+    <AnimPicker value={selectedImage.animOut || 'none'} options={MEDIA_ANIM_OUT_KEYS} labels={Object.fromEntries(Object.keys(ANIM_OUT_LABELS).map((k) => [k, t('studio.anims.' + k) || ANIM_OUT_LABELS[k as OverlayAnimOut]])) as Record<OverlayAnimOut, string>} direction="out" accent="pink" onChange={(v) => updateImageOverlay(selectedImage.id, { animOut: v as OverlayAnimOut })} />
   </label>
   {selectedImage.animOut && selectedImage.animOut !== 'none' && (
     <label className="block select-none text-xs text-slate-400">Duración salida: {(selectedImage.animOutDur ?? 0.5).toFixed(1)}s <input type="range" min={0.1} max={3} step={0.1} value={selectedImage.animOutDur ?? 0.5} onChange={(e) => updateImageOverlay(selectedImage.id, { animOutDur: Number(e.target.value) })} className="mt-1 w-full accent-pink-400" /></label>
   )}
-  <p className="text-[10px] leading-relaxed text-slate-500">Paridad 1:1 entre el preview y el exportador de FFmpeg.</p>
+  <p className="text-[10px] leading-relaxed text-slate-500">{t('studio.anim.parity')}</p>
 </div>
 </>)}
 {propsTab === 'animacion' && selectedVo && (<>
 <label className="block select-none text-xs text-slate-400">Fade in (opacidad): {selectedVo.fadeIn.toFixed(1)}s<input type="range" min={0} max={2} step={0.1} value={selectedVo.fadeIn} onChange={(e) => updateVideoOverlay(selectedVo.id, { fadeIn: Number(e.target.value) })} className="mt-1 w-full accent-amber-400" /></label>
 <label className="block select-none text-xs text-slate-400">Fade out (opacidad): {selectedVo.fadeOut.toFixed(1)}s<input type="range" min={0} max={2} step={0.1} value={selectedVo.fadeOut} onChange={(e) => updateVideoOverlay(selectedVo.id, { fadeOut: Number(e.target.value) })} className="mt-1 w-full accent-amber-400" /></label>
 <div data-anim-inout="vo" className="space-y-2 border-t border-slate-800 pt-3">
-  <p className="text-[10px] font-black uppercase tracking-wider text-amber-300">🎬 Movimiento · entrada / salida</p>
-  <label className="block text-xs font-semibold text-slate-300">Animación de entrada
-    <AnimPicker value={selectedVo.animIn || 'none'} options={MEDIA_ANIM_IN_KEYS} labels={ANIM_IN_LABELS} direction="in" accent="amber" onChange={(v) => updateVideoOverlay(selectedVo.id, { animIn: v as OverlayAnim })} />
+  <p className="text-[10px] font-black uppercase tracking-wider text-amber-300">{t('studio.anim.movement')}</p>
+  <label className="block text-xs font-semibold text-slate-300">{t('studio.anim.animIn')}
+    <AnimPicker value={selectedVo.animIn || 'none'} options={MEDIA_ANIM_IN_KEYS} labels={Object.fromEntries(Object.keys(ANIM_IN_LABELS).map((k) => [k, t('studio.anims.' + k, undefined) || ANIM_IN_LABELS[k as OverlayAnim]])) as Record<OverlayAnim, string>} direction="in" accent="amber" onChange={(v) => updateVideoOverlay(selectedVo.id, { animIn: v as OverlayAnim })} />
   </label>
   {selectedVo.animIn && selectedVo.animIn !== 'none' && (
     <label className="block select-none text-xs text-slate-400">Duración entrada: {(selectedVo.animInDur ?? 0.5).toFixed(1)}s <input type="range" min={0.1} max={3} step={0.1} value={selectedVo.animInDur ?? 0.5} onChange={(e) => updateVideoOverlay(selectedVo.id, { animInDur: Number(e.target.value) })} className="mt-1 w-full accent-amber-400" /></label>
   )}
-  <label className="block text-xs font-semibold text-slate-300">Animación de salida
-    <AnimPicker value={selectedVo.animOut || 'none'} options={MEDIA_ANIM_OUT_KEYS} labels={ANIM_OUT_LABELS} direction="out" accent="amber" onChange={(v) => updateVideoOverlay(selectedVo.id, { animOut: v as OverlayAnimOut })} />
+  <label className="block text-xs font-semibold text-slate-300">{t('studio.anim.animOut')}
+    <AnimPicker value={selectedVo.animOut || 'none'} options={MEDIA_ANIM_OUT_KEYS} labels={Object.fromEntries(Object.keys(ANIM_OUT_LABELS).map((k) => [k, t('studio.anims.' + k) || ANIM_OUT_LABELS[k as OverlayAnimOut]])) as Record<OverlayAnimOut, string>} direction="out" accent="amber" onChange={(v) => updateVideoOverlay(selectedVo.id, { animOut: v as OverlayAnimOut })} />
   </label>
   {selectedVo.animOut && selectedVo.animOut !== 'none' && (
     <label className="block select-none text-xs text-slate-400">Duración salida: {(selectedVo.animOutDur ?? 0.5).toFixed(1)}s <input type="range" min={0.1} max={3} step={0.1} value={selectedVo.animOutDur ?? 0.5} onChange={(e) => updateVideoOverlay(selectedVo.id, { animOutDur: Number(e.target.value) })} className="mt-1 w-full accent-amber-400" /></label>
   )}
-  <p className="text-[10px] leading-relaxed text-slate-500">Paridad 1:1 entre el preview y el exportador de FFmpeg.</p>
+  <p className="text-[10px] leading-relaxed text-slate-500">{t('studio.anim.parity')}</p>
 </div>
 </>)}
 {propsTab === 'animacion' && selectedAudio && (<>
@@ -7196,7 +7469,7 @@ title={sh === 'none' ? 'Rectangular' : sh === 'round' ? 'Bordes redondeados' : '
 <label className="block select-none text-xs text-slate-400">Fade out: {selectedAudio.fadeOut.toFixed(1)}s<input type="range" min={0} max={3} step={0.1} value={selectedAudio.fadeOut} onChange={(e) => updateAudioTrack(selectedAudio.id, { fadeOut: Number(e.target.value) })} className="mt-1 w-full accent-green-400" /></label>
 </>)}
 {propsTab === 'subtitulos' && selectedClip && (<>
-<p className="text-[11px] font-semibold text-slate-300">🎙 Modelo de Whisper</p>
+<p className="text-[11px] font-semibold text-slate-300">{t('studio.subs.model')}</p>
 <div className="grid grid-cols-2 gap-1.5">
 {ASR_MODELS.map((m) => { const dis = (m.plus && !isPlus) || (IS_MOBILE && m.factorMobile >= 999); const sel = asrModelPick === m.id; const f = IS_MOBILE ? m.factorMobile : m.factorDesktop; const e = effLen(selectedClip) * asrSpeedFactor(m.id, IS_MOBILE, f); return (
 <button key={m.id} disabled={dis} onClick={() => setAsrModelPick(m.id)} className={cx('relative rounded-lg border p-2 text-left transition', sel ? 'border-fuchsia-400 bg-fuchsia-500/15 ring-1 ring-fuchsia-400' : dis ? 'border-slate-800 bg-slate-900/40 opacity-60' : 'border-slate-700 bg-slate-900/60 hover:border-slate-500')}>
@@ -7205,16 +7478,16 @@ title={sh === 'none' ? 'Rectangular' : sh === 'round' ? 'Bordes redondeados' : '
 <p className="mt-0.5 text-[9px] font-semibold text-slate-300">{asrDownloadedModels().includes(m.id) ? '✓ en tu equipo' : '↓ ~' + m.mb + 'MB'} · {f >= 999 ? '—' : fmtAsrEst(e)}</p>
 </button>); })}
 </div>
-<label className="block text-xs font-semibold text-slate-300">Idioma del audio
+<label className="block text-xs font-semibold text-slate-300">{t('studio.subs.lang')}
 <select value={asrLangPick} onChange={(e) => setAsrLangPick(e.target.value as AsrLanguage)} className="mt-1 w-full rounded-lg bg-slate-800 px-2 py-2 text-sm text-slate-200 outline-none focus:ring-2 focus:ring-fuchsia-400">
 {ASR_LANGS.map((l) => (<option key={l.id} value={l.id}>{l.label}</option>))}
 </select>
 </label>
 <label className="flex items-center gap-2 text-[11px] text-slate-400">
 <input type="checkbox" checked={asrRemember} onChange={(e) => setAsrRemember(e.target.checked)} className="accent-fuchsia-400" />
-Recordar mi elección
+{t('studio.subs.remember')}
 </label>
-<button onClick={() => { const m = ASR_MODELS.find((x) => x.id === asrModelPick); if (m && selectedClip.hasAudio) generateSubtitles(selectedClip, m, asrLangPick, asrRemember); }} disabled={!selectedClip.hasAudio || !!asrProgress} className="w-full rounded-xl bg-gradient-to-r from-fuchsia-500 to-violet-500 px-4 py-2.5 text-sm font-black text-white transition-transform hover:scale-[1.02] active:scale-95 disabled:opacity-50">🎙 Generar subtítulos</button>
+<button onClick={() => { const m = ASR_MODELS.find((x) => x.id === asrModelPick); if (m && selectedClip.hasAudio) generateSubtitles(selectedClip, m, asrLangPick, asrRemember); }} disabled={!selectedClip.hasAudio || !!asrProgress} className="w-full rounded-xl bg-gradient-to-r from-fuchsia-500 to-violet-500 px-4 py-2.5 text-sm font-black text-white transition-transform hover:scale-[1.02] active:scale-95 disabled:opacity-50">{t('studio.actions.generate')}</button>
 {asrProgress && (
 <div className="rounded-lg border border-fuchsia-400/40 bg-fuchsia-500/10 p-2">
 <p className="text-[11px] font-semibold text-fuchsia-200">{asrProgress.phase === 'model' ? '⬇️ Modelo… ' + asrProgress.pct + '%' : '🎙 Transcribiendo…'}</p>
@@ -7222,11 +7495,11 @@ Recordar mi elección
 </div>
 )}
 <div className="border-t border-slate-800 pt-3">
-<p className="text-[11px] font-semibold text-amber-200">✂️ Recortar silencios</p>
-<label className="mt-2 block text-xs font-semibold text-slate-300">Método
+<p className="text-[11px] font-semibold text-amber-200">{t('studio.subs.silence')}</p>
+<label className="mt-2 block text-xs font-semibold text-slate-300">{t('studio.subs.method')}
 <select value={silenceCfg.method} disabled={silenceBusy} onChange={(e) => setSilenceCfg((s) => ({ ...s, method: e.target.value as 'whisper' | 'energy' }))} className="mt-1 w-full rounded-lg bg-slate-800 px-2 py-2 text-sm text-slate-200 outline-none focus:ring-2 focus:ring-amber-400">
-<option value="whisper">🎙 Modo Voz (reconoce palabras)</option>
-<option value="energy">⚡ Modo Audio (reconoce sonidos)</option>
+<option value="whisper">{t('studio.subs.voiceMode')}</option>
+<option value="energy">{t('studio.subs.energyMode')}</option>
 </select>
 </label>
 <label className="mt-2 block text-xs text-slate-400">Silencio mínimo: <span className="font-mono text-amber-300">{silenceCfg.minSilence.toFixed(2)}s</span><input type="range" min={0.02} max={2} step={0.05} disabled={silenceBusy} value={silenceCfg.minSilence} onChange={(e) => setSilenceCfg((s) => ({ ...s, minSilence: Number(e.target.value) }))} className="mt-1 w-full accent-amber-400" /></label>
@@ -7238,21 +7511,32 @@ Recordar mi elección
 ) : (<>
 <p className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-100"><strong>{silencePlan.segments.length} tramos de habla</strong> ({silencePlan.kept.toFixed(1)}s) · se irán <strong>{silencePlan.removed.toFixed(1)}s</strong> de silencio.</p>
 <div className="mt-2 flex gap-2">
-<button onClick={() => setSilencePlan(null)} className="flex-1 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-semibold text-slate-300">← Volver</button>
+<button onClick={() => setSilencePlan(null)} className="flex-1 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-semibold text-slate-300">{t('studio.actions.back')}</button>
 <button onClick={() => applySilencePlan(selectedClip.id)} className="flex-1 rounded-xl bg-gradient-to-r from-green-500 to-emerald-500 px-3 py-2 text-xs font-black text-black">✂️ Aplicar</button>
 </div>
 </>)}
 </div>
 </>)}
-{propsTab === 'subtitulos' && selectedText && selectedText.kind === 'subtitulo' && (<>
-<button onClick={() => applyStyleToAllSubtitles(selectedText)} className="w-full rounded-lg border border-fuchsia-400/40 bg-fuchsia-500/10 py-2 text-xs font-semibold text-fuchsia-200 transition-colors hover:bg-fuchsia-500/20" title="Copia fuente, tamaño, color, negrita, contorno, fades y posición de este subtítulo a todos los de la pista SUB">📑 Aplicar cambio a todos los subtítulos</button>
-<p className="text-[11px] leading-relaxed text-slate-500">Unifica el look de toda la pista SUB con un clic.</p>
+{propsTab === 'subtitulos' && selectedVo && (<>
+<div className="rounded-xl border border-cyan-500/25 bg-cyan-500/5 p-3">
+  <p className="text-[11px] font-black text-cyan-200">{t('studio.subs.fromOverlay')}</p>
+  <p className="mt-1 truncate text-[10px] text-slate-400">{selectedVo.name} · {(selectedVo.end - selectedVo.start).toFixed(1)}s</p>
+  {!selectedVo.hasAudio ? <p className="mt-2 text-[10px] text-amber-300">{t('studio.subs.noAudioLayer')}</p> : <>
+    <label className="mt-2 block text-[10px] font-semibold text-slate-400">Modelo de Whisper
+      <select value={asrModelPick} onChange={(e) => setAsrModelPick(e.target.value as AsrModelId)} className="mt-1 w-full rounded-lg bg-slate-800 px-2 py-2 text-xs text-slate-200">{ASR_MODELS.filter((m) => !m.plus || isPlus).map((m) => <option key={m.id} value={m.id}>{m.icon} {m.label}</option>)}</select>
+    </label>
+    <label className="mt-2 block text-[10px] font-semibold text-slate-400">Idioma
+      <select value={asrLangPick} onChange={(e) => setAsrLangPick(e.target.value as AsrLanguage)} className="mt-1 w-full rounded-lg bg-slate-800 px-2 py-2 text-xs text-slate-200">{ASR_LANGS.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}</select>
+    </label>
+    <button onClick={() => { const m = ASR_MODELS.find((x) => x.id === asrModelPick); if (m) generateSubtitlesFromOverlay(selectedVo, m, asrLangPick, asrRemember); }} disabled={!!asrProgress} className="mt-3 w-full rounded-xl bg-gradient-to-r from-cyan-500 to-violet-500 px-3 py-2.5 text-xs font-black text-white disabled:opacity-50">{t('studio.subs.genFromOverlay')}</button>
+  </>}
+</div>
 </>)}
 {propsTab === 'herramientas' && (
 <div className="space-y-2 rounded-lg border border-slate-700/60 bg-slate-900/40 p-2">
-<p className="text-[10px] font-black uppercase tracking-wider text-slate-400">🧰 Herramientas globales</p>
-<button onClick={() => setCommentStudioOpen(true)} className="w-full rounded-lg border border-fuchsia-500/40 bg-fuchsia-500/10 py-2 text-sm font-semibold text-fuchsia-200 transition-colors hover:bg-fuchsia-500/20" title="Creá comentarios estilo TikTok/Instagram/YouTube/Twitter y agregalos como imagen">💬 Generador de comentarios</button>
-<button onClick={() => setMediaLibOpen(true)} className="w-full rounded-lg border border-cyan-500/40 bg-cyan-500/10 py-2 text-sm font-semibold text-cyan-200 transition-colors hover:bg-cyan-500/20" title="Sonidos y stickers animados listos para usar, generados en tu navegador">🎬 Generador de Medios</button>
+<p className="text-[10px] font-black uppercase tracking-wider text-slate-400">{t('studio.tools.global')}</p>
+<button onClick={() => setCommentStudioOpen(true)} className="w-full rounded-lg border border-fuchsia-500/40 bg-fuchsia-500/10 py-2 text-sm font-semibold text-fuchsia-200 transition-colors hover:bg-fuchsia-500/20" title="Creá comentarios estilo TikTok/Instagram/YouTube/Twitter y agregalos como imagen">{t('studio.tools.comments')}</button>
+<button onClick={() => setMediaLibOpen(true)} className="w-full rounded-lg border border-cyan-500/40 bg-cyan-500/10 py-2 text-sm font-semibold text-cyan-200 transition-colors hover:bg-cyan-500/20" title="Sonidos y stickers animados listos para usar, generados en tu navegador">{t('studio.tools.media')}</button>
 <div className="grid grid-cols-3 gap-1.5 pt-1">
   <button
     type="button"
@@ -7261,7 +7545,7 @@ Recordar mi elección
     className="rounded-lg border border-slate-700 bg-slate-900 py-1.5 text-[11px] font-bold text-slate-200 transition hover:border-cyan-400 hover:text-cyan-300 disabled:opacity-40"
     title="Copiar seleccionado (Ctrl+C)"
   >
-    📋 Copiar
+    {t('studio.actions.copy')}
   </button>
   <button
     type="button"
@@ -7270,7 +7554,7 @@ Recordar mi elección
     className="rounded-lg border border-slate-700 bg-slate-900 py-1.5 text-[11px] font-bold text-slate-200 transition hover:border-violet-400 hover:text-violet-300 disabled:opacity-40"
     title="Duplicar justo al lado (Ctrl+D)"
   >
-    📑 Duplicar
+    {t('studio.actions.duplicate')}
   </button>
   <button
     type="button"
@@ -7279,7 +7563,7 @@ Recordar mi elección
     className="rounded-lg border border-cyan-500/40 bg-cyan-500/10 py-1.5 text-[11px] font-bold text-cyan-200 transition hover:bg-cyan-500/20 disabled:opacity-40"
     title="Pegar en el cabezal dentro de la pista activa (Ctrl+V)"
   >
-    📥 Pegar
+    {t('studio.actions.paste')}
   </button>
 </div>
 </div>
@@ -7288,27 +7572,27 @@ Recordar mi elección
 <button onClick={() => cycleClipAudio(selectedClip)} disabled={!selectedClip.hasAudio && clipAudioMode(selectedClip) === 'integrated'} className={cx('w-full rounded-lg py-2 text-sm font-semibold transition-colors disabled:opacity-40', clipAudioMode(selectedClip) === 'linked' ? 'border border-green-400/40 bg-green-500/15 text-green-300 hover:bg-green-500/25' : clipAudioMode(selectedClip) === 'released' ? 'border border-amber-400/40 bg-amber-500/20 text-amber-300 hover:bg-amber-500/30' : 'border border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700')} title="Cambiar dónde vive el audio de este clip">
 {clipAudioMode(selectedClip) === 'linked' ? '🔗 Audio vinculado a la pista · liberar' : clipAudioMode(selectedClip) === 'released' ? '🔓 Audio liberado · re-vincular' : clipAudioMode(selectedClip) === 'muted' ? '🔇 Clip muteado · devolver audio al video' : '🎵 Audio en el video · enviar a la pista'}
 </button>
-<button onClick={splitAtPlayhead} className="w-full rounded-lg border border-slate-700 bg-slate-900 py-2 text-sm font-semibold text-slate-200 transition-colors hover:border-cyan-400 hover:text-cyan-400">✂️ Dividir en el cabezal</button>
-<button onClick={deleteSelected} className="w-full rounded-lg border border-slate-700 bg-slate-900 py-2 text-sm font-semibold text-slate-400 transition-colors hover:border-red-400 hover:text-red-400">🗑 Eliminar clip</button>
+<button onClick={splitAtPlayhead} className="w-full rounded-lg border border-slate-700 bg-slate-900 py-2 text-sm font-semibold text-slate-200 transition-colors hover:border-cyan-400 hover:text-cyan-400">{t('studio.tools.splitHere')}</button>
+<button onClick={deleteSelected} className="w-full rounded-lg border border-slate-700 bg-slate-900 py-2 text-sm font-semibold text-slate-400 transition-colors hover:border-red-400 hover:text-red-400">{t('studio.tools.delClip')}</button>
 </>)}
 {propsTab === 'herramientas' && selectedText && (<>
-<button onClick={splitAtPlayhead} className="w-full rounded-lg border border-slate-700 bg-slate-900 py-2 text-sm font-semibold text-slate-200 transition-colors hover:border-cyan-400 hover:text-cyan-400">✂️ Dividir en el cabezal</button>
-<button onClick={deleteSelected} className="w-full rounded-lg border border-slate-700 bg-slate-900 py-2 text-sm font-semibold text-slate-400 transition-colors hover:border-red-400 hover:text-red-400">🗑 Eliminar texto</button>
+<button onClick={splitAtPlayhead} className="w-full rounded-lg border border-slate-700 bg-slate-900 py-2 text-sm font-semibold text-slate-200 transition-colors hover:border-cyan-400 hover:text-cyan-400">{t('studio.tools.splitHere')}</button>
+<button onClick={deleteSelected} className="w-full rounded-lg border border-slate-700 bg-slate-900 py-2 text-sm font-semibold text-slate-400 transition-colors hover:border-red-400 hover:text-red-400">{t('studio.tools.delText')}</button>
 </>)}
 {propsTab === 'herramientas' && selectedImage && (<>
-<button onClick={splitAtPlayhead} className="w-full rounded-lg border border-slate-700 bg-slate-900 py-2 text-sm font-semibold text-slate-200 transition-colors hover:border-cyan-400 hover:text-cyan-400">✂️ Dividir en el cabezal</button>
-<button onClick={deleteSelected} className="w-full rounded-lg border border-slate-700 bg-slate-900 py-2 text-sm font-semibold text-slate-400 transition-colors hover:border-red-400 hover:text-red-400">🗑 Eliminar imagen</button>
+<button onClick={splitAtPlayhead} className="w-full rounded-lg border border-slate-700 bg-slate-900 py-2 text-sm font-semibold text-slate-200 transition-colors hover:border-cyan-400 hover:text-cyan-400">{t('studio.tools.splitHere')}</button>
+<button onClick={deleteSelected} className="w-full rounded-lg border border-slate-700 bg-slate-900 py-2 text-sm font-semibold text-slate-400 transition-colors hover:border-red-400 hover:text-red-400">{t('studio.tools.delImage')}</button>
 </>)}
 {propsTab === 'herramientas' && selectedAudio && (<>
-<button onClick={splitAtPlayhead} className="w-full rounded-lg border border-slate-700 bg-slate-900 py-2 text-sm font-semibold text-slate-200 transition-colors hover:border-cyan-400 hover:text-cyan-400">✂️ Dividir en el cabezal</button>
-<button onClick={deleteSelected} className="w-full rounded-lg border border-slate-700 bg-slate-900 py-2 text-sm font-semibold text-slate-400 transition-colors hover:border-red-400 hover:text-red-400">🗑 Eliminar audio</button>
+<button onClick={splitAtPlayhead} className="w-full rounded-lg border border-slate-700 bg-slate-900 py-2 text-sm font-semibold text-slate-200 transition-colors hover:border-cyan-400 hover:text-cyan-400">{t('studio.tools.splitHere')}</button>
+<button onClick={deleteSelected} className="w-full rounded-lg border border-slate-700 bg-slate-900 py-2 text-sm font-semibold text-slate-400 transition-colors hover:border-red-400 hover:text-red-400">{t('studio.tools.delAudio')}</button>
 </>)}
 {propsTab === 'herramientas' && selectedVo && (<>
-<button onClick={() => updateVideoOverlay(selectedVo.id, { muted: !selectedVo.muted })} disabled={selectedVo.hasAudio === false} className={cx('w-full rounded-lg py-2 text-sm font-semibold transition-colors disabled:opacity-40', selectedVo.muted ? 'border border-red-400/40 bg-red-500/20 text-red-300' : 'border border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700')}>{selectedVo.muted ? '🔇 Sin audio (click para activar)' : '🔊 Con audio'}</button>
-<button onClick={deleteSelected} className="w-full rounded-lg border border-slate-700 bg-slate-900 py-2 text-sm font-semibold text-slate-400 transition-colors hover:border-red-400 hover:text-red-400">🗑 Eliminar capa</button>
+<button onClick={() => updateVideoOverlay(selectedVo.id, { muted: !selectedVo.muted })} disabled={selectedVo.hasAudio === false} className={cx('w-full rounded-lg py-2 text-sm font-semibold transition-colors disabled:opacity-40', selectedVo.muted ? 'border border-red-400/40 bg-red-500/20 text-red-300' : 'border border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700')}>{selectedVo.muted ? t('studio.tools.noAudio') : t('studio.tools.withAudio')}</button>
+<button onClick={deleteSelected} className="w-full rounded-lg border border-slate-700 bg-slate-900 py-2 text-sm font-semibold text-slate-400 transition-colors hover:border-red-400 hover:text-red-400">{t('studio.tools.delLayer')}</button>
 </>)}
 {!selectedClip && !selectedImage && !selectedText && !selectedAudio && !selectedVo && (
-<p className="rounded-lg border border-dashed border-slate-700 bg-slate-900/40 p-4 text-center text-xs text-slate-500">Hacé clic en un bloque de la timeline para ver sus propiedades acá.</p>
+<p className="rounded-lg border border-dashed border-slate-700 bg-slate-900/40 p-4 text-center text-xs text-slate-500">{t('studio.inspector.selectBlock')}</p>
 )}
 </div>
 </div>
@@ -7322,33 +7606,33 @@ Recordar mi elección
         <div className="flex flex-[3] rounded-xl border border-slate-800 bg-slate-900/60 p-1">
           <button onClick={cycleRatio} className="flex min-w-0 flex-1 flex-col items-center gap-1 rounded-lg py-1.5 text-[9px] font-semibold text-slate-300 hover:bg-slate-800">
             <span className="flex h-5 w-full items-center justify-center"><span className="rounded border border-slate-600 px-1.5 font-mono text-[9px] leading-none">{exportSettings.ratio}</span></span>
-            <span className="w-full truncate leading-none">Relación</span>
+            <span className="w-full truncate leading-none">{t('studio.transport.ratio')}</span>
           </button>
           <button onClick={() => setExportSettings((s) => ({ ...s, fit: 'adaptar' }))} className={`flex min-w-0 flex-1 flex-col items-center gap-1 rounded-lg py-1.5 text-[9px] font-semibold hover:bg-slate-800 ${exportSettings.fit === 'adaptar' ? 'text-cyan-300' : 'text-slate-300'}`}>
             <span className="flex h-5 w-full items-center justify-center"><IconFit className="h-5 w-5" /></span>
-            <span className="w-full truncate leading-none">Adaptar</span>
+            <span className="w-full truncate leading-none">{t('studio.transport.fit')}</span>
           </button>
           <button onClick={() => setExportSettings((s) => ({ ...s, fit: 'recortar' }))} className={`flex min-w-0 flex-1 flex-col items-center gap-1 rounded-lg py-1.5 text-[9px] font-semibold hover:bg-slate-800 ${exportSettings.fit === 'recortar' ? 'text-cyan-300' : 'text-slate-300'}`}>
             <span className="flex h-5 w-full items-center justify-center"><IconCrop className="h-5 w-5" /></span>
-            <span className="w-full truncate leading-none">Recortar</span>
+            <span className="w-full truncate leading-none">{t('studio.transport.crop')}</span>
           </button>
         </div>
         <div className="flex flex-[4] rounded-xl border border-slate-800 bg-slate-900/60 p-1">
           <button onClick={undo} disabled={historyPast.current.length === 0} className="flex min-w-0 flex-1 flex-col items-center gap-1 rounded-lg py-1.5 text-[9px] font-semibold text-slate-300 hover:bg-slate-800 disabled:opacity-40">
             <span className="flex h-5 w-full items-center justify-center"><IconUndo className="h-5 w-5" /></span>
-            <span className="w-full truncate leading-none">Deshacer</span>
+            <span className="w-full truncate leading-none">{t('studio.actions.undo')}</span>
           </button>
           <button onClick={redo} disabled={historyFuture.current.length === 0} className="flex min-w-0 flex-1 flex-col items-center gap-1 rounded-lg py-1.5 text-[9px] font-semibold text-slate-300 hover:bg-slate-800 disabled:opacity-40">
             <span className="flex h-5 w-full items-center justify-center"><IconRedo className="h-5 w-5" /></span>
-            <span className="w-full truncate leading-none">Rehacer</span>
+            <span className="w-full truncate leading-none">{t('studio.actions.redo')}</span>
           </button>
           <button onClick={splitAtPlayhead} disabled={!selectedClip && !selectedImage && !selectedText && !selectedAudio} className="flex min-w-0 flex-1 flex-col items-center gap-1 rounded-lg py-1.5 text-[9px] font-semibold text-slate-300 hover:bg-slate-800 disabled:opacity-40">
             <span className="flex h-5 w-full items-center justify-center"><IconScissors className="h-5 w-5" /></span>
-            <span className="w-full truncate leading-none">Dividir</span>
+            <span className="w-full truncate leading-none">{t('studio.actions.split')}</span>
           </button>
           <button onClick={deleteSelected} disabled={!selectedClip && !selectedImage && !selectedText && !selectedAudio} className="flex min-w-0 flex-1 flex-col items-center gap-1 rounded-lg py-1.5 text-[9px] font-semibold text-slate-300 hover:bg-slate-800 disabled:opacity-40">
             <span className="flex h-5 w-full items-center justify-center"><IconTrash className="h-5 w-5" /></span>
-            <span className="w-full truncate leading-none">Eliminar</span>
+            <span className="w-full truncate leading-none">{t('studio.actions.delete')}</span>
           </button>
         </div>
         <div className="flex shrink-0 rounded-xl border border-slate-800 bg-slate-900/60 p-1">
@@ -7426,7 +7710,7 @@ Recordar mi elección
     onPointerCancel={endTimelinePan} className={`min-h-0 flex-1 overflow-auto overscroll-contain p-0 pb-2 pr-2 [touch-action:pan-x_pan-y] lg:pb-3 lg:pr-3 ${timelinePanning ? 'cursor-grabbing select-none' : ''}`} >
           <div className="relative" style={{ width: timelineFullWidth }}>
             <div className="sticky top-0 z-40 flex w-full rounded-tl-xl bg-slate-900 shadow-[0_3px_10px_rgba(0,0,0,0.28)]">
-              <div className="sticky left-0 z-50 flex h-6 w-[52px] shrink-0 items-center justify-center rounded-tl-md border-b border-r border-slate-700/80 bg-[#091729] text-[7px] font-bold tracking-wider text-slate-400 lg:h-7">PISTAS</div>
+              <div className="sticky left-0 z-50 flex h-6 w-[52px] shrink-0 items-center justify-center rounded-tl-md border-b border-r border-slate-700/80 bg-[#091729] text-[7px] font-bold tracking-wider text-slate-400 lg:h-7">{t('studio.empty.lanes')}</div>
               <div ref={rulerRef} style={{ width: timelineContentWidth }} className="relative h-6 flex-none cursor-pointer select-none border-b border-slate-700 bg-slate-900 lg:h-7" onPointerDown={(e) => { scrubbingRef.current = true; e.currentTarget.setPointerCapture(e.pointerId); seek(timeFromPointer(e)); }} onPointerMove={(e) => { if (scrubbingRef.current) seek(timeFromPointer(e)); }} onPointerUp={() => { scrubbingRef.current = false; }} onPointerCancel={() => { scrubbingRef.current = false; }}>
                 {ticks.map((s) => (<div key={s} className="absolute top-0 h-full" style={{ left: s * pps }}><div className="h-2 w-px bg-slate-600" /><span className="ml-1 text-[10px] text-slate-500">{s}s</span></div>))}
                 <div ref={playheadHeadRef} className="pointer-events-none absolute bottom-0 top-0 z-30" style={{ left: playhead * pps }}>
@@ -7441,7 +7725,7 @@ Recordar mi elección
   const dp = dropPreview?.laneKey === `subtitle:${lane.id}` ? dropPreview : null;
   const isFocused = focusedLaneId === lane.id;
   return <React.Fragment key={lane.id}><div className="mt-1 flex min-h-[48px] w-full items-stretch">{renderLaneControls(lane)}<div data-lanerow={`subtitle:${lane.id}`} style={{ width: timelineContentWidth }} className={`relative z-10 my-auto h-[calc(3rem*var(--tz,1))] flex-none cursor-grab active:cursor-grabbing rounded-r-lg border-y border-r transition-colors ${dp ? 'border-fuchsia-400/80 bg-fuchsia-500/15' : lane.muted ? 'border-slate-700/60 bg-slate-900/30 opacity-50' : isFocused ? 'border-cyan-500/25 bg-slate-800/35' : 'border-slate-800/80 bg-slate-900/20'} lg:h-9`}>
-    {items.map(renderTextBlock)}{items.length === 0 && <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-slate-600">Subtítulos · soltá acá o generá subtítulos</div>}
+    {items.map(renderTextBlock)}{items.length === 0 && <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-slate-600">{t('studio.empty.subsLane')}</div>}
   </div></div></React.Fragment>;
 })}
 {laneList('image').map((lane) => {
@@ -7465,7 +7749,7 @@ Recordar mi elección
         <div onPointerDown={(e) => startOverlayTimeDrag(e, img.id, 'image', 'end')} onPointerMove={moveOverlayTimeDrag} onPointerUp={endOverlayTimeDrag} onPointerCancel={endOverlayTimeDrag} className="absolute bottom-0 right-0 top-0 w-2 cursor-ew-resize touch-none bg-pink-400/50 hover:bg-pink-400" />
       </div>;
     })}
-    {items.length === 0 && <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-slate-600">Pista de imagen vacía</div>}
+    {items.length === 0 && <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-slate-600">{t('studio.empty.imageLane')}</div>}
   </div></div></React.Fragment>;
 })}
 {laneList('text').map((lane) => {
@@ -7473,7 +7757,7 @@ Recordar mi elección
   const dp = dropPreview?.laneKey === `text:${lane.id}` ? dropPreview : null;
   const isFocused = focusedLaneId === lane.id;
   return <React.Fragment key={lane.id}><div className="mt-1 flex min-h-[48px] w-full items-stretch">{renderLaneControls(lane)}<div data-lanerow={`text:${lane.id}`} style={{ width: timelineContentWidth }} className={`relative z-10 my-auto h-[calc(3rem*var(--tz,1))] flex-none cursor-grab active:cursor-grabbing rounded-r-lg border-y border-r transition-colors ${dp ? 'border-fuchsia-400/80 bg-fuchsia-500/15' : lane.muted ? 'border-slate-700/60 bg-slate-900/30 opacity-50' : isFocused ? 'border-cyan-500/25 bg-slate-800/35' : 'border-slate-800/80 bg-slate-900/20'} lg:h-9`}>
-    {items.map(renderTextBlock)}{items.length === 0 && <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-slate-600">Pista de texto vacía · hacé clic en + Texto</div>}
+    {items.map(renderTextBlock)}{items.length === 0 && <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-slate-600">{t('studio.empty.textLane')}</div>}
   </div></div></React.Fragment>;
 })}
 {laneList('video').map((lane) => {
@@ -7503,7 +7787,7 @@ Recordar mi elección
         <div onPointerDown={(e) => startOverlayTimeDrag(e, vo.id, 'video', 'end')} onPointerMove={moveOverlayTimeDrag} onPointerUp={endOverlayTimeDrag} onPointerCancel={endOverlayTimeDrag} className="absolute bottom-0 right-0 top-0 w-2 cursor-ew-resize touch-none bg-amber-400/50 hover:bg-amber-400" />
       </div>;
     })}
-    {items.length === 0 && <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-slate-600">Pista de video superpuesto vacía</div>}
+    {items.length === 0 && <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-slate-600">{t('studio.empty.videoLane')}</div>}
   </div></div></React.Fragment>;
 })}
 
@@ -7562,12 +7846,12 @@ hasTransition
 ? 'border-violet-300 bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white shadow-lg shadow-violet-500/60 ring-2 ring-violet-400/40'
 : 'border-slate-600 bg-slate-800 text-slate-400 hover:border-violet-400 hover:text-violet-400'
 }`}
-title={hasTransition ? `${TRANSITION_TYPES.find((t) => t.id === c.transition?.type)?.label || c.transition?.type} · clic para editar` : 'Agregar transición'}>
+title={hasTransition ? `${TRANSITION_TYPES.find((x) => x.id === c.transition?.type) ? t('studio.trans.' + c.transition!.type) : c.transition?.type} · clic para editar` : 'Agregar transición'}>
 <IconSparkles className="h-3 w-3" />
 </button>
 {hasTransition && pps >= 20 && (
 <span className="pointer-events-none absolute left-1/2 top-3.5 w-max max-w-[84px] -translate-x-1/2 truncate rounded-md border border-violet-400/40 bg-slate-950/90 px-1.5 py-0.5 text-center text-[8px] font-semibold text-violet-200 backdrop-blur-sm">
-{TRANSITION_TYPES.find((t) => t.id === c.transition?.type)?.label || c.transition?.type}
+{TRANSITION_TYPES.find((x) => x.id === c.transition?.type) ? t('studio.trans.' + c.transition!.type) : c.transition?.type}
 </span>
 )}
 </div>
@@ -7575,8 +7859,8 @@ title={hasTransition ? `${TRANSITION_TYPES.find((t) => t.id === c.transition?.ty
                   </React.Fragment>
                 );
               })}
-              <div data-timeline-ui="true" onClick={() => fileInputRef.current?.click()} style={{ left: projectDuration * pps + 4, width: 150 }} className="absolute bottom-1 top-1 flex cursor-pointer items-center justify-center rounded-md border border-dashed border-slate-600 text-xs text-slate-500 transition-colors hover:border-cyan-400 hover:text-cyan-400">+ Agregar clip</div>
-              {clips.length === 0 && (<div className="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-slate-600">Pista de video</div>)}
+              <div data-timeline-ui="true" onClick={() => fileInputRef.current?.click()} style={{ left: projectDuration * pps + 4, width: 150 }} className="absolute bottom-1 top-1 flex cursor-pointer items-center justify-center rounded-md border border-dashed border-slate-600 text-xs text-slate-500 transition-colors hover:border-cyan-400 hover:text-cyan-400">{t('studio.empty.addClip')}</div>
+              {clips.length === 0 && (<div className="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-slate-600">{t('studio.empty.mainLane')}</div>)}
               </div>
             </div>
             {laneList('audio').map((lane) => {
@@ -7604,7 +7888,7 @@ title={hasTransition ? `${TRANSITION_TYPES.find((t) => t.id === c.transition?.ty
                     </div>
                   </div>;
                 })}
-                {items.length === 0 && <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-slate-600">Pista de audio vacía · importá o arrastrá audio aquí</div>}
+                {items.length === 0 && <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-slate-600">{t('studio.empty.audioLane')}</div>}
               </div></div></React.Fragment>;
             })}
             <div ref={playheadLineRef} className="pointer-events-none absolute bottom-0 top-0 z-20" style={{ left: timelineGutterWidth }}>
