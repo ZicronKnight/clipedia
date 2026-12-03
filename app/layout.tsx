@@ -5,6 +5,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import SiteHeader from '@/components/SiteHeader';
 import { I18nProvider } from '@/lib/i18n';
+import AuthConfirmGate from '@/components/AuthConfirmGate';
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -39,6 +40,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body className="min-h-full flex flex-col">
         <I18nProvider>
+        <AuthConfirmGate />
         <SiteHeader />{children}        </I18nProvider>
       </body>
     </html>

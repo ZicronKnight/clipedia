@@ -1,6 +1,7 @@
 import { STUDIO_DICTS } from './studio';
 import { PLUS_DICTS } from './plus';
 import { CONVERTER_DICTS } from './converter';
+import { AUTH_DICTS } from './auth';
 
 export const es = {
 
@@ -350,8 +351,8 @@ export const ja: Dict = {
 };
 
 export const DICTS = {
-  es: { ...es, studio: STUDIO_DICTS.es, converter: CONVERTER_DICTS.es, plus: PLUS_DICTS.es },
-  en: { ...en, studio: STUDIO_DICTS.en, converter: CONVERTER_DICTS.en, plus: PLUS_DICTS.en },
-  pt: { ...pt, studio: STUDIO_DICTS.pt, converter: CONVERTER_DICTS.pt, plus: PLUS_DICTS.pt },
-  ja: { ...ja, studio: STUDIO_DICTS.ja, converter: CONVERTER_DICTS.ja, plus: PLUS_DICTS.ja },
+  es: { ...es, studio: STUDIO_DICTS.es, converter: CONVERTER_DICTS.es, plus: PLUS_DICTS.es, auth: AUTH_DICTS.es },
+  en: { ...en, studio: STUDIO_DICTS.en, converter: CONVERTER_DICTS.en, plus: PLUS_DICTS.en, auth: AUTH_DICTS.en },
+  pt: { ...pt, studio: STUDIO_DICTS.pt, converter: CONVERTER_DICTS.pt, plus: PLUS_DICTS.pt, auth: AUTH_DICTS.pt },
+  ja: { ...ja, studio: STUDIO_DICTS.ja, converter: CONVERTER_DICTS.ja, plus: PLUS_DICTS.ja, auth: AUTH_DICTS.ja },
 };
