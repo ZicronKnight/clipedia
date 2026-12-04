@@ -154,7 +154,7 @@ const en: ConverterDict = {
   head: {
     title: 'Converter',
     full: 'Video and audio converter',
-    subtitle: 'Convert your files without uploading them. Everything happens in your browser.',
+    subtitle: 'Convert your files without uploading them. Everything happens in your browser. Footage produced with generative AI tools and curated by Clipedia; royalty-free license for commercial use.',
     badge: '100% local · Nothing is uploaded',
     titleB: 'for video & audio',
     subA: 'Drop several files, pick a format and convert in batch. They are processed',
@@ -454,8 +454,8 @@ const ja: ConverterDict = {
   head: {
     title: '動画・音声',
     full: '動画・音声変換',
-    subtitle: 'アップロードせずに変換。すべてブラウザ内で処理されます。',
-    badge: '100% ローカル · アップロードなし',
+    subtitle: 'アップロードせずに変換。すべてブラウザ内で処理されます。 映像は生成AIツールで制作され、Clipediaがキュレーション。商業利用可能なロイヤルティーフリーライセンス。',
+    badge: '100% ローカル · アップロードなし 映像は生成AIツールで制作され、Clipediaがキュレーション。商業利用可能なロイヤルティーフリーライセンス。',
     titleB: 'コンバーター',
     subA: '複数のファイルをドロップして形式を選び、一括変換。メモリを守るように',
     subBold: '1 件ずつ',
@@ -532,7 +532,7 @@ const ja: ConverterDict = {
   },
   info: {
     local: 'ファイルはこのタブから外に出ません。',
-    noUpload: 'アップロードなし · サーバーなし',
+    noUpload: 'アップロードなし · サーバーなし 映像は生成AIツールで制作され、Clipediaがキュレーション。商業利用可能なロイヤルティーフリーライセンス。',
     size: 'サイズ',
     duration: '長さ',
     output: '出力',
@@ -575,7 +575,7 @@ const ja: ConverterDict = {
     audioD: '行をクリックするだけで動画を MP3・WAV・FLAC・M4A に変換。',
     privacyT: '本当にプライベート',
     privacyD: 'FFmpeg はブラウザ内で動作。ファイルはこのタブから外に出ません。',
-    localT: 'アップロードなし',
+    localT: 'アップロードなし 映像は生成AIツールで制作され、Clipediaがキュレーション。商業利用可能なロイヤルティーフリーライセンス。',
     localD: 'サーバーには何も送信されず、処理は端末内で行われます。',
   },
   tpl: {
@@ -590,7 +590,7 @@ const ja: ConverterDict = {
 
   faq: {
     title: 'よくある質問',
-    q1: 'ファイルはサーバーにアップロードされますか？',
+    q1: 'ファイルはサーバーにアップロードされますか？ 映像は生成AIツールで制作され、Clipediaがキュレーション。商業利用可能なロイヤルティーフリーライセンス。',
     a1: 'いいえ。変換機能は WebAssembly にコンパイルされた FFmpeg を使い、あなたのタブ内で動作します。ファイルが端末から外に出ることはありません。',
     q2: '複数のファイルを一度に変換できますか？',
     a2: 'はい。好きなだけドロップできます。キューが作られ、メモリを圧迫しないよう 1 件ずつ変換されます。各ファイルは完了後にダウンロード可能な状態になります。',

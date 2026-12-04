@@ -42,7 +42,7 @@ export const es = {
   home: {
     badge: '✨ Metraje IA · Royalty-free',
     title1: 'Clips de video', title2: 'listos para tus proyectos',
-    subtitle: 'Descargá gratis en segundos. Previsualizá en grande, elegí resolución y editalo todo en tu navegador — sin subir nada a internet.',
+    subtitle: 'Descargá gratis en segundos. Previsualizá en grande, elegí resolución y editalo todo en tu navegador — sin subir nada a internet. Metraje producido con herramientas de IA generativa y curado por Clipedia; licencia royalty-free para uso comercial.',
     ctaStudio: 'Abrir Clipedia Studio',
     ctaConverter: 'Conversor de video y audio', ctaConverterShort: 'Conversor',
     ctaPlus: '1080p y 4K con Plus', ctaPlusShort: '4K con Plus',
@@ -277,7 +277,7 @@ export const ja: Dict = {
     guest: 'ゲスト', noSession: '未ログイン · 作業はこの端末に保存されます',
     freePlan: 'Clipedia Free', plusPlan: 'Clipedia Plus',
     changePhoto: '写真を変更', removePhoto: '削除',
-    changePhotoTip: 'プロフィール写真を変更', needLoginPhoto: '写真をアップロードするにはログイン',
+    changePhotoTip: 'プロフィール写真を変更', needLoginPhoto: '写真をアップロードするにはログイン 映像は生成AIツールで制作され、Clipediaがキュレーション。商業利用可能なロイヤルティーフリーライセンス。',
     todayQuota: '本日の利用枠', downloads1080p: '1080p ダウンロード', exports1080p: '1080p 書き出し',
     uhd4k: '4K · Ultra HD', onlyPlus: 'Plus 限定', unlimited: '∞ 無制限',
     allUnlocked: 'Plus ですべて解放', spentToday: '本日分を使い切りました · 明日また使えます',
@@ -302,7 +302,7 @@ export const ja: Dict = {
   home: {
     badge: '✨ AI 素材 · ロイヤリティフリー',
     title1: '動画クリップ', title2: 'そのまま作品に使えます',
-    subtitle: '数秒で無料ダウンロード。大画面でプレビューし、解像度を選んでブラウザ内で編集 — アップロードは一切なし。',
+    subtitle: '数秒で無料ダウンロード。大画面でプレビューし、解像度を選んでブラウザ内で編集 — アップロードは一切なし。 映像は生成AIツールで制作され、Clipediaがキュレーション。商業利用可能なロイヤルティーフリーライセンス。',
     ctaStudio: 'Clipedia Studio を開く',
     ctaConverter: '動画・音声変換', ctaConverterShort: '変換',
     ctaPlus: 'Plus で 1080p と 4K', ctaPlusShort: 'Plus で 4K',
