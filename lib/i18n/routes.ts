@@ -64,7 +64,7 @@ export const SEO: Record<Locale, Record<PageKey, Seo>> = {
     home: {
       title: 'Clipedia — Clips de video royalty-free y editor online',
       description: 'Descargá clips de video royalty-free gratis, sin marca de agua. Previsualizá en grande y editalo todo en tu navegador: nada se sube a un servidor.',
-      keywords: ['clips royalty free', 'b-roll gratis', 'metraje IA', 'editor de video online', 'clips verticales', 'descargar clips 4k'],
+      keywords: ['clips royalty free', 'b-roll gratis', 'metraje royalty free', 'editor de video online', 'clips verticales', 'descargar clips 4k'],
     },
     plus: {
       title: 'Clipedia Plus — Precios: USD 4.99/mes o USD 39.99/año',
@@ -86,7 +86,7 @@ export const SEO: Record<Locale, Record<PageKey, Seo>> = {
     home: {
       title: 'Clipedia — Royalty-free video clips & browser video editor',
       description: 'Download free royalty-free video clips, no watermark. Preview full size and edit everything in your browser — nothing is ever uploaded to a server.',
-      keywords: ['royalty free clips', 'free b-roll', 'AI footage', 'online video editor', 'vertical clips', 'download 4k clips'],
+      keywords: ['royalty free clips', 'free b-roll', 'stock footage', 'online video editor', 'vertical clips', 'download 4k clips'],
     },
     plus: {
       title: 'Clipedia Plus — Pricing: USD 4.99/month or USD 39.99/year',
@@ -96,19 +96,19 @@ export const SEO: Record<Locale, Record<PageKey, Seo>> = {
     studio: {
       title: 'Clipedia Studio — Video editor that runs in your browser',
       description: 'Multitrack editor with chroma key, karaoke subtitles, 30+ transitions and export up to 4K. Everything is processed on your device: files are never uploaded.',
-      keywords: ['browser video editor', 'free video editor', 'karaoke subtitles', 'chroma key online', 'edit video without uploading Footage produced with generative AI tools and curated by Clipedia; royalty-free license for commercial use.'],
+      keywords: ['browser video editor', 'free video editor', 'karaoke subtitles', 'chroma key online', 'edit video without uploading'],
     },
     conversor: {
       title: 'Free video & audio converter — MP4, MOV, GIF, MP3 | Clipedia',
       description: 'Batch convert video and audio to MP4, MOV, MKV, GIF, MP3, WAV and FLAC inside your browser. No uploads, no size limits, no watermark.',
-      keywords: ['free video converter', 'mp4 to mp3', 'video to gif', 'batch converter', 'convert video without uploading Footage produced with generative AI tools and curated by Clipedia; royalty-free license for commercial use.'],
+      keywords: ['free video converter', 'mp4 to mp3', 'video to gif', 'batch converter', 'convert video without uploading'],
     },
   },
   pt: {
     home: {
       title: 'Clipedia — Clipes de vídeo royalty-free e editor online',
       description: 'Baixe clipes de vídeo royalty-free grátis, sem marca d’água. Visualize em tamanho grande e edite tudo no navegador — nada é enviado a um servidor.',
-      keywords: ['clipes royalty free', 'b-roll grátis', 'metragem IA', 'editor de vídeo online', 'clipes verticais', 'baixar clipes 4k'],
+      keywords: ['clipes royalty free', 'b-roll grátis', 'metragem royalty free', 'editor de vídeo online', 'clipes verticais', 'baixar clipes 4k'],
     },
     plus: {
       title: 'Clipedia Plus — Preços: USD 4.99/mês ou USD 39.99/ano',
@@ -129,7 +129,7 @@ export const SEO: Record<Locale, Record<PageKey, Seo>> = {
   ja: {
     home: {
       title: 'Clipedia — ロイヤリティフリー動画素材とブラウザ動画編集',
-      description: 'ロイヤリティフリーの動画クリップを無料・水印なしでダウンロード。大画面でプレビューし、すべてブラウザ内で編集 — サーバーへのアップロードは一切ありません。 映像は生成AIツールで制作され、Clipediaがキュレーション。商業利用可能なロイヤルティーフリーライセンス。',
+      description: 'ロイヤリティフリーの動画クリップを無料・水印なしでダウンロード。大画面でプレビューし、すべてブラウザ内で編集 — サーバーへのアップロードは一切ありません。',
       keywords: ['ロイヤリティフリー 動画', '無料 Bロール', 'AI 素材', 'ブラウザ 動画編集', '縦長 動画素材', '4K 素材 ダウンロード'],
     },
     plus: {
@@ -139,13 +139,13 @@ export const SEO: Record<Locale, Record<PageKey, Seo>> = {
     },
     studio: {
       title: 'Clipedia Studio — ブラウザで動く動画エディター',
-      description: 'クロマキー、カラオケ字幕、30 種以上のトランジション、4K 書き出しに対応したマルチトラック編集。処理はすべて端末内で行われ、ファイルはアップロードされません。 映像は生成AIツールで制作され、Clipediaがキュレーション。商業利用可能なロイヤルティーフリーライセンス。',
-      keywords: ['ブラウザ 動画編集', '無料 動画編集', 'カラオケ 字幕', 'クロマキー オンライン', 'アップロードなし 動画編集 映像は生成AIツールで制作され、Clipediaがキュレーション。商業利用可能なロイヤルティーフリーライセンス。'],
+      description: 'クロマキー、カラオケ字幕、30 種以上のトランジション、4K 書き出しに対応したマルチトラック編集。処理はすべて端末内で行われ、ファイルはアップロードされません。',
+      keywords: ['ブラウザ 動画編集', '無料 動画編集', 'カラオケ 字幕', 'クロマキー オンライン', 'アップロードなし 動画編集'],
     },
     conversor: {
       title: '無料の動画・音声変換 — MP4・MOV・GIF・MP3 | Clipedia',
-      description: '動画と音声をブラウザ内で一括変換：MP4・MOV・MKV・GIF・MP3・WAV・FLAC。アップロードなし、容量制限なし、水印なし。 映像は生成AIツールで制作され、Clipediaがキュレーション。商業利用可能なロイヤルティーフリーライセンス。',
-      keywords: ['動画変換 無料', 'MP4 MP3 変換', '動画 GIF 変換', '一括 変換', 'アップロードなし 変換 映像は生成AIツールで制作され、Clipediaがキュレーション。商業利用可能なロイヤルティーフリーライセンス。'],
+      description: '動画と音声をブラウザ内で一括変換：MP4・MOV・MKV・GIF・MP3・WAV・FLAC。アップロードなし、容量制限なし、水印なし。',
+      keywords: ['動画変換 無料', 'MP4 MP3 変換', '動画 GIF 変換', '一括 変換', 'アップロードなし 変換'],
     },
   },
 };

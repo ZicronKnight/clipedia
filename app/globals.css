@@ -22,3 +22,11 @@ body {
    clip (no hidden) preserva position:sticky del header y de los filtros. */
 html, body { overflow-x: clip; }
 @supports not (overflow-x: clip) { html { overflow-x: hidden; } }
+
+/* clipedia: titulares balanceados */
+/* JA (y CJK en general) puede cortar entre cualquier carácter: sin balance,
+   un solo glyph queda huérfano en la última línea. balance reparte las líneas
+   de forma pareja y elimina widows en los cuatro idiomas. */
+h1 {
+  text-wrap: balance;
+}
