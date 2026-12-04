@@ -255,7 +255,7 @@ export default function SiteHeader() {
     { href: '/studio', t: t('header.quickEditor'), s: t('header.quickEditorSub'), c: '#22d3ee' },
     { href: '/conversor', t: t('header.quickConverter'), s: t('header.quickConverterSub'), c: '#34d399' },
     { href: '/', t: t('header.quickLibrary'), s: t('header.quickLibrarySub'), c: '#a78bfa' },
-    { href: '/plus', t: isPlus ? t('header.quickPlan') : t('header.quickUpgrade'), s: isPlus ? t('header.quickPlanSub') : t('header.quickUpgradeSub', { price: '4.99' }), c: '#f472b6' },
+    { href: '/account', t: isPlus ? t('header.quickPlan') : t('header.quickUpgrade'), s: isPlus ? t('header.quickPlanSub') : t('header.quickUpgradeSub', { price: '4.99' }), c: '#f472b6' },
   ];
 
   const profilePanel = (

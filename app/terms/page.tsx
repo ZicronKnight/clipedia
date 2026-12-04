@@ -18,6 +18,9 @@ export default function TermsPage() {
           <Link href="/" className="text-cyan-400 underline hover:text-cyan-300">← Volver al inicio</Link>
         </div>
       </div>
-    </main>
+          <p className="mt-10 border-t border-white/[0.07] pt-6 text-[11px] text-slate-500">
+        <Link href="/refunds" className="underline-offset-4 hover:text-slate-300 hover:underline">Política de reembolsos</Link>
+      </p>
+</main>
   );
 }

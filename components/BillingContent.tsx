@@ -146,8 +146,9 @@ export default function BillingContent() {
         )}
       </div>
 
-      <p className="mt-6 text-[11px] text-slate-500">
-        <Link href="/refunds" className="underline-offset-4 hover:underline">{t('refunds.eyebrow')}</Link>
+      <p className="mt-6 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-500">
+        <Link href="/terms" className="underline-offset-4 hover:text-slate-300 hover:underline">{t('account.legal.terms')}</Link>
+        <Link href="/refunds" className="underline-offset-4 hover:text-slate-300 hover:underline">{t('refunds.eyebrow')}</Link>
       </p>
     </div>
   );
