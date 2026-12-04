@@ -2,7 +2,7 @@
 import React from 'react';
 import Link from 'next/link';
 
-export type LegalClause = { t: string; body: string; listTitle?: string; list?: string[] };
+export type LegalClause = { t: string; body?: string; listTitle?: string; list?: string[]; after?: string };
 export type LegalDoc = {
   eyebrow: string;
   title: string;
@@ -16,9 +16,14 @@ export type LegalDoc = {
 const TOKEN_HREF: Record<string, string> = {
   privacy: '/privacy', terms: '/terms', account: '/account', refunds: '/refunds',
   contact: 'mailto:soporte@clipedia.net',
+  supabase: 'https://supabase.com/privacy', paddle: 'https://paddle.com/privacy',
+};
+const CODE_TOKENS: Record<string, string> = {
+  descriptor: 'PAYPAL *PADDLE.NET', indexeddb: 'IndexedDB', localstorage: 'localStorage',
+  ctm: 'ctm_…', sub: 'sub_…',
 };
 
-/** Texto con **negritas** y tokens {privacy} {account} {contact} {descriptor} */
+/** Texto con **negritas**, tokens de link {privacy} {supabase} {contact} y tokens de código {indexeddb} */
 export function Rich({ text, labels }: { text: string; labels?: Record<string, string> }) {
   const parts = text.split(/(\*\*[^*]+\*\*|\{[a-z_]+\})/g);
   return (
@@ -30,16 +35,16 @@ export function Rich({ text, labels }: { text: string; labels?: Record<string, s
         const m = /^\{([a-z_]+)\}$/.exec(p);
         if (!m) return <React.Fragment key={i}>{p}</React.Fragment>;
         const k = m[1];
-        if (k === 'descriptor') {
-          return <code key={i} className="rounded bg-white/[0.06] px-1 py-0.5 font-mono text-[11px] text-slate-300">PAYPAL *PADDLE.NET</code>;
+        if (CODE_TOKENS[k]) {
+          return <code key={i} className="rounded bg-white/[0.06] px-1 py-0.5 font-mono text-[11px] text-slate-300">{CODE_TOKENS[k]}</code>;
         }
         const href = TOKEN_HREF[k];
         if (!href) return <React.Fragment key={i}>{p}</React.Fragment>;
         const cls = 'text-cyan-300 underline-offset-4 hover:underline';
         const label = labels?.[k] ?? (k === 'contact' ? 'soporte@clipedia.net' : href);
-        return href.startsWith('mailto:')
-          ? <a key={i} href={href} className={cls}>{label}</a>
-          : <Link key={i} href={href} className={cls}>{label}</Link>;
+        if (href.startsWith('mailto:')) return <a key={i} href={href} className={cls}>{label}</a>;
+        if (href.startsWith('http')) return <a key={i} href={href} target="_blank" rel="noopener" className={cls}>{label}</a>;
+        return <Link key={i} href={href} className={cls}>{label}</Link>;
       })}
     </>
   );
@@ -80,7 +85,9 @@ export function LegalShell({
               {cl.t}
             </h2>
             <div className="mt-2 space-y-2 text-[12.5px] leading-6 text-slate-400">
-              <p><Rich text={cl.body} labels={labels} /></p>
+              {cl.body && cl.body.split('\n\n').map((pg, pi) => (
+                <p key={pi}><Rich text={pg} labels={labels} /></p>
+              ))}
               {cl.list && (
                 <>
                   {cl.listTitle && <p><Rich text={cl.listTitle} labels={labels} /></p>}
@@ -89,6 +96,7 @@ export function LegalShell({
                   </ul>
                 </>
               )}
+              {cl.after && <p><Rich text={cl.after} labels={labels} /></p>}
             </div>
           </article>
         ))}
