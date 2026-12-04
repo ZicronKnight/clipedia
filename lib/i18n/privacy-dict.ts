@@ -207,8 +207,8 @@ const ja: LegalDoc = {
 export const PRIVACY_DICTS: Record<'es' | 'en' | 'pt' | 'ja', LegalDoc> = { es, en, pt, ja };
 
 export const PRIVACY_LINK_LABELS: Record<'es' | 'en' | 'pt' | 'ja', Record<string, string>> = {
-  es: { terms: 'Términos y Condiciones', refunds: 'Política de reembolsos', account: 'portal de tu cuenta', accountFooter: 'Tu cuenta', supabase: 'supabase.com/privacy', paddle: 'paddle.com/privacy', contact: 'soporte@clipedia.net' },
-  en: { terms: 'Terms and Conditions', refunds: 'Refund Policy', account: 'account portal', accountFooter: 'Your account', supabase: 'supabase.com/privacy', paddle: 'paddle.com/privacy', contact: 'soporte@clipedia.net' },
-  pt: { terms: 'Termos e Condições', refunds: 'Política de Reembolsos', account: 'portal da sua conta', accountFooter: 'Sua conta', supabase: 'supabase.com/privacy', paddle: 'paddle.com/privacy', contact: 'soporte@clipedia.net' },
-  ja: { terms: '利用規約', refunds: '返金ポリシー', account: 'アカウントポータル', accountFooter: 'アカウント', supabase: 'supabase.com/privacy', paddle: 'paddle.com/privacy', contact: 'soporte@clipedia.net' },
+  es: { terms: 'Términos y Condiciones', refunds: 'Política de reembolsos', account: 'portal de tu cuenta', accountFooter: 'Tu cuenta', ai: 'Uso de IA', supabase: 'supabase.com/privacy', paddle: 'paddle.com/privacy', contact: 'soporte@clipedia.net' },
+  en: { terms: 'Terms and Conditions', refunds: 'Refund Policy', account: 'account portal', accountFooter: 'Your account', ai: 'AI use', supabase: 'supabase.com/privacy', paddle: 'paddle.com/privacy', contact: 'soporte@clipedia.net' },
+  pt: { terms: 'Termos e Condições', refunds: 'Política de Reembolsos', account: 'portal da sua conta', accountFooter: 'Sua conta', ai: 'Uso de IA', supabase: 'supabase.com/privacy', paddle: 'paddle.com/privacy', contact: 'soporte@clipedia.net' },
+  ja: { terms: '利用規約', refunds: '返金ポリシー', account: 'アカウントポータル', accountFooter: 'アカウント', ai: 'AIの利用', supabase: 'supabase.com/privacy', paddle: 'paddle.com/privacy', contact: 'soporte@clipedia.net' },
 };

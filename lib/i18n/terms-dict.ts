@@ -135,8 +135,8 @@ const ja: LegalDoc = {
 export const TERMS_DICTS: Record<'es' | 'en' | 'pt' | 'ja', LegalDoc> = { es, en, pt, ja };
 
 export const TERMS_LINK_LABELS: Record<'es' | 'en' | 'pt' | 'ja', { refunds: string; privacy: string; account: string; contact: string }> = {
-  es: { refunds: 'Política de reembolsos', privacy: 'Política de Privacidad', account: 'Tu cuenta y cancelación', contact: 'soporte@clipedia.net' },
-  en: { refunds: 'Refund Policy', privacy: 'Privacy Policy', account: 'Your account & cancellation', contact: 'soporte@clipedia.net' },
-  pt: { refunds: 'Política de Reembolsos', privacy: 'Política de Privacidade', account: 'Sua conta e cancelamento', contact: 'soporte@clipedia.net' },
-  ja: { refunds: '返金ポリシー', privacy: 'プライバシーポリシー', account: 'アカウントとキャンセル', contact: 'soporte@clipedia.net' },
+  es: { refunds: 'Política de reembolsos', privacy: 'Política de Privacidad', account: 'Tu cuenta y cancelación', ai: 'Uso de IA', contact: 'soporte@clipedia.net' },
+  en: { refunds: 'Refund Policy', privacy: 'Privacy Policy', account: 'Your account & cancellation', ai: 'AI use', contact: 'soporte@clipedia.net' },
+  pt: { refunds: 'Política de Reembolsos', privacy: 'Política de Privacidade', account: 'Sua conta e cancelamento', ai: 'Uso de IA', contact: 'soporte@clipedia.net' },
+  ja: { refunds: '返金ポリシー', privacy: 'プライバシーポリシー', account: 'アカウントとキャンセル', ai: 'AIの利用', contact: 'soporte@clipedia.net' },
 };

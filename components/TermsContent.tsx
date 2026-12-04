@@ -19,6 +19,7 @@ export default function TermsContent() {
         { href: '/refunds', label: L.refunds },
         { href: '/privacy', label: L.privacy },
         { href: '/account', label: L.account },
+        { href: '/ai', label: L.ai },
       ]}
     />
   );
