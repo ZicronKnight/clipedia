@@ -4,6 +4,6 @@
 export const LEGAL = {
   operator: 'Pablo Homrich',
   brand: 'Clipedia',
-  contact: 'hola@clipedia.net',
+  contact: 'soporte@clipedia.net',
   country: 'Uruguay',
 };

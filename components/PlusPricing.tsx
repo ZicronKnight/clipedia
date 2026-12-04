@@ -9,7 +9,7 @@ import PlusCheckoutButton from '@/components/PlusCheckoutButton';
    Vacías = activación manual por email (beta privada), sin callejones.
    ═══════════════════════════════════════════════════════════════ */
 const CHECKOUT = { mensual: '', anual: '' };
-const MAIL = 'hola@clipedia.net';
+const MAIL = 'soporte@clipedia.net';
 
 const PRICE_MONTH = 4.99;
 const PRICE_YEAR = 39.99;

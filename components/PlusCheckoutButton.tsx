@@ -5,7 +5,7 @@ import { createClient } from '@/lib/supabase';
 import { openPlusCheckout, getPaddleError } from '@/lib/paddle';
 import { useI18n } from '@/lib/i18n';
 
-const MAIL = 'hola@clipedia.net';
+const MAIL = 'soporte@clipedia.net';
 const PRICE: Record<'mensual' | 'anual', string> = {
   mensual: process.env.NEXT_PUBLIC_PADDLE_PRICE_MONTHLY || '',
   anual: process.env.NEXT_PUBLIC_PADDLE_PRICE_YEARLY || '',

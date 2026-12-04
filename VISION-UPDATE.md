@@ -54,7 +54,7 @@ descargas diarias es un `UPDATE`, no un commit.
 
 ### Estado del gate
 `BETA_PLUS_UNLOCK` sigue en **true**. Los CTA de `/plus` abren un mailto a
-hola@clipedia.net mientras `CHECKOUT.mensual` / `CHECKOUT.anual` estén vacíos.
+soporte@clipedia.net mientras `CHECKOUT.mensual` / `CHECKOUT.anual` estén vacíos.
 **No hay callejones sin salida**: ningún botón queda muerto.
 
 ## 2 · BASE DE DATOS (reemplaza la sección de DB del VISION viejo)
