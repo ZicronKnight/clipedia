@@ -16,7 +16,7 @@ const CLAUSULAS: Clausula[] = [
     t: 'Quiénes somos',
     c: (
       <>
-        Clipedia es operado por <strong className="font-semibold text-slate-200">Pablo Homrich</strong>, con domicilio en Uruguay. Esta política explica qué datos recolectamos, para qué los usamos y qué derechos tenés sobre ellos. Si tenés dudas sobre el tratamiento de tus datos, escribinos a <a href="mailto:soporte@clipedia.net" className="text-cyan-300 underline-offset-4 hover:underline">soporte@clipedia.net</a>.
+        Esta política explica qué datos recolectamos, para qué los usamos y qué derechos tenés sobre ellos. Si tenés dudas sobre el tratamiento de tus datos, escribinos a <a href="mailto:soporte@clipedia.net" className="text-cyan-300 underline-offset-4 hover:underline">soporte@clipedia.net</a>.
       </>
     ),
   },
