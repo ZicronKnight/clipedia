@@ -110,7 +110,7 @@ const CLAUSULAS: Clausula[] = [
   {
     n: 15,
     t: 'Contacto',
-    c: <>hola@clipedia.net · Clipedia es operado por Pablo Homrich, Uruguay.</>,
+    c: <>soporte@clipedia.net · Clipedia es operado por Pablo Homrich, Uruguay.</>,
   },
 ];
 
