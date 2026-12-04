@@ -10,14 +10,14 @@ export type AiDoc = {
 
 // Lead machine-friendly: idéntico en los 4 idiomas, es lo primero que lee cualquier parser.
 export const AI_LEAD_EN =
-  'Clipedia is a stock-footage library and a browser-based video editor. It does not generate content: there is no prompt input, no model access and no on-demand synthesis. AI is used only (1) offline, to pre-produce the fixed clip catalog before publication, and (2) on-device, to transcribe the customer\'s own audio for subtitles.';
+  'Clipedia is a stock-footage library and a browser-based video editor. It does not generate content: there is no prompt input, no model access and no on-demand synthesis. AI is used only (1) offline, to pre-produce the clip catalog before publication, and (2) on-device, to transcribe the customer\'s own audio for subtitles.';
 
 const es: AiDoc = {
   eyebrow: 'Transparencia', title: 'Cómo usa Clipedia la IA', nav: 'Uso de IA',
   lead: 'La IA aparece en dos lugares acotados de Clipedia. En ninguno te ofrece generar contenido: no hay prompts, no hay modelos, no hay síntesis a pedido.',
   isTitle: 'Lo que Clipedia es',
   is: [
-    'Una biblioteca de stock: un catálogo fijo de 50 clips terminados que licenciás para tus proyectos.',
+    'Una biblioteca de stock: un catálogo cerrado de clips terminados que licenciás para tus proyectos.',
     'Un editor y un conversor de video que corren en tu navegador y procesan tus propios archivos.',
   ],
   notTitle: 'Lo que Clipedia no hace',
@@ -38,7 +38,7 @@ const es: AiDoc = {
   verifyTitle: 'Comprobalo vos',
   verify: [
     'Abrí Clipedia Studio: no hay campo de prompt ni botón de generar.',
-    'La galería es un catálogo fijo de 50 clips: no crece con pedidos de usuarios.',
+    'La galería sólo muestra clips pre-producidos: no crece con pedidos de usuarios ni genera nada a pedido.',
     'Editá con la pestaña Network abierta: tus archivos no viajan a ningún servidor.',
   ],
   contact: '¿Dudas o querés una demo guiada? soporte@clipedia.net',
@@ -51,7 +51,7 @@ const en: AiDoc = {
   lead: 'AI appears in two bounded places in Clipedia. In neither does it offer to generate content: there are no prompts, no models, no on-demand synthesis.',
   isTitle: 'What Clipedia is',
   is: [
-    'A stock-footage library: a fixed catalog of 50 finished clips you license for your projects.',
+    'A stock-footage library: a closed catalog of finished clips you license for your projects.',
     'A video editor and converter that run in your browser and process your own files.',
   ],
   notTitle: 'What Clipedia does not do',
@@ -72,7 +72,7 @@ const en: AiDoc = {
   verifyTitle: 'Verify it yourself',
   verify: [
     'Open Clipedia Studio: there is no prompt field and no generate button.',
-    'The gallery is a fixed catalog of 50 clips: it does not grow with user requests.',
+    'The gallery only shows pre-produced clips: it does not grow with user requests and generates nothing on demand.',
     'Edit with the Network tab open: your files never travel to any server.',
   ],
   contact: 'Questions or want a guided demo? soporte@clipedia.net',
@@ -85,7 +85,7 @@ const pt: AiDoc = {
   lead: 'A IA aparece em dois lugares limitados do Clipedia. Em nenhum deles oferece gerar conteúdo: não há prompts, não há modelos, não há síntese sob demanda.',
   isTitle: 'O que o Clipedia é',
   is: [
-    'Uma biblioteca de stock: um catálogo fixo de 50 clipes prontos que você licencia para seus projetos.',
+    'Uma biblioteca de stock: um catálogo fechado de clipes prontos que você licencia para seus projetos.',
     'Um editor e um conversor de vídeo que rodam no seu navegador e processam seus próprios arquivos.',
   ],
   notTitle: 'O que o Clipedia não faz',
@@ -106,7 +106,7 @@ const pt: AiDoc = {
   verifyTitle: 'Comprove você mesmo',
   verify: [
     'Abra o Clipedia Studio: não há campo de prompt nem botão de gerar.',
-    'A galeria é um catálogo fixo de 50 clipes: não cresce com pedidos de usuários.',
+    'A galeria só mostra clipes pré-produzidos: não cresce com pedidos de usuários nem gera nada sob demanda.',
     'Edite com a aba Network aberta: seus arquivos não viajam a nenhum servidor.',
   ],
   contact: 'Dúvidas ou quer uma demo guiada? soporte@clipedia.net',
@@ -119,7 +119,7 @@ const ja: AiDoc = {
   lead: 'AIはClipediaの限定された2箇所にのみ現れます。いずれもコンテンツ生成を提供するものではありません:プロンプトもモデルもオンデマンド合成もありません。',
   isTitle: 'Clipediaであるもの',
   is: [
-    'ストックフッテージライブラリ:プロジェクト用にライセンスする、完成済みクリップ50点の固定カタログ。',
+    'ストックフッテージライブラリ:プロジェクト用にライセンスする、完成済みクリップのクローズドカタログ。',
     'ブラウザ内で動作し、あなた自身のファイルを処理する動画エディターとコンバーター。',
   ],
   notTitle: 'Clipediaでないもの・しないこと',
@@ -140,7 +140,7 @@ const ja: AiDoc = {
   verifyTitle: 'ご自身で確認できます',
   verify: [
     'Clipedia Studioを開く:プロンプト欄も生成ボタンもありません。',
-    'ギャラリーはクリップ50点の固定カタログ:ユーザーの要求では増えません。',
+    'ギャラリーは事前制作済みクリップのみを表示:ユーザーの要求では増えず、オンデマンド生成も行いません。',
     'Networkタブを開いて編集:ファイルはどのサーバーにも送信されません。',
   ],
   contact: '質問やガイド付きデモのご希望は soporte@clipedia.net まで。',
