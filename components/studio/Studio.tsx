@@ -191,7 +191,7 @@ const FRAME_HOLD_DELAY_MS = 320; // espera antes de entrar en avance continuo
 const FRAME_HOLD_MS = 90;        // ~11 frames/segundo: lento y controlable
 
 const MIN_PPS = 12;
-const MAX_PPS = 300;
+const MAX_PPS = 1800;
 const MIN_LEN = 0.2;
 const MIN_OVERLAY_LEN = 0.3;
 const DRAG_THRESHOLD = 5;
@@ -1225,36 +1225,258 @@ async function energySpeechIntervalsAsync(data: Float32Array, sr: number, mergeG
   return mergeSpeechIntervals(raw, mergeGap, minSpeech, padIn, padOut, 0, data.length / sr);
 }
 
-// ===== FILMSTRIP: miniaturas de clips cacheadas por asset =====
-const filmstripCache = new Map<string, string[]>();
-function seekVideoTo(v: HTMLVideoElement, t: number) {
-  return new Promise<void>((res) => {
-    const onSeeked = () => { v.removeEventListener('seeked', onSeeked); res(); };
-    v.addEventListener('seeked', onSeeked);
-    v.currentTime = t;
+// ===== FILMSTRIP ON-DEMAND: caché progresiva + cola priorizada + canvas por clip =====
+// La tira solo solicita fotogramas visibles. Se conserva un fotograma exacto y
+// se indexa también en niveles gruesos (2 s / 8 s) para mostrar placeholders
+// inmediatos al cambiar el zoom o desplazarse por una zona aún no decodificada.
+type FilmstripToken = { cancelled: boolean };
+type FilmstripJob = {
+  assetId: string; url: string; time: number; key: string;
+  token: FilmstripToken; priority: number; resolve: (src: string | null) => void;
+};
+type FilmstripCacheEntry = { url: string; assetId: string; time: number; key: string };
+const FILMSTRIP_CACHE_LIMIT = typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') ? 180 : 600;
+const FILMSTRIP_BATCH_SIZE = 16;
+const FILMSTRIP_COARSE_LEVELS = [2, 8];
+const filmstripCache = new Map<string, FilmstripCacheEntry>(); // insertion order = LRU
+const filmstripCoarseCache = new Map<string, string>(); // bucket -> exact cache key
+const filmstripUrlRefs = new Map<string, number>();
+const filmstripPendingRevoke = new Set<string>();
+function retainFilmstripUrl(url: string) { filmstripUrlRefs.set(url, (filmstripUrlRefs.get(url) || 0) + 1); }
+function releaseFilmstripUrl(url: string) {
+  const count = Math.max(0, (filmstripUrlRefs.get(url) || 0) - 1);
+  if (count) filmstripUrlRefs.set(url, count);
+  else { filmstripUrlRefs.delete(url); if (filmstripPendingRevoke.delete(url)) URL.revokeObjectURL(url); }
+}
+function revokeFilmstripUrl(url: string) {
+  if ((filmstripUrlRefs.get(url) || 0) > 0) filmstripPendingRevoke.add(url);
+  else URL.revokeObjectURL(url);
+}
+const filmstripJobs: FilmstripJob[] = [];
+const filmstripInFlight = new Map<string, { promise: Promise<string | null>; token: FilmstripToken }>();
+const filmstripVideos = new Map<string, HTMLVideoElement>();
+let filmstripQueueRunning = false;
+
+function filmstripFrameKey(assetId: string, frameIndex: number) {
+  return `${assetId}:f${frameIndex}`;
+}
+function filmstripCoarseKey(assetId: string, seconds: number, bucket: number) {
+  return `${assetId}:c${seconds}:${bucket}`;
+}
+function getCachedFilmstripFrame(key: string): string | null {
+  const entry = filmstripCache.get(key);
+  if (!entry) return null;
+  filmstripCache.delete(key);
+  filmstripCache.set(key, entry);
+  return entry.url;
+}
+function getNearestCachedFilmstripFrame(assetId: string, time: number, maxDistance: number): string | null {
+  let best: FilmstripCacheEntry | null = null;
+  let bestDistance = maxDistance;
+  for (const seconds of FILMSTRIP_COARSE_LEVELS) {
+    const bucket = Math.floor(time / seconds);
+    // Mirar el bucket actual y los vecinos evita recorrer toda la caché.
+    for (let b = Math.max(0, bucket - 1); b <= bucket + 1; b++) {
+      const key = filmstripCoarseCache.get(filmstripCoarseKey(assetId, seconds, b));
+      if (!key) continue;
+      const entry = filmstripCache.get(key);
+      if (!entry) continue;
+      const distance = Math.abs(entry.time - time);
+      if (distance < bestDistance) { best = entry; bestDistance = distance; }
+    }
+  }
+  if (!best) return null;
+  // Tocar la entrada para mantenerla caliente en el LRU.
+  filmstripCache.delete(best.key);
+  filmstripCache.set(best.key, best);
+  return best.url;
+}
+function removeFilmstripCacheEntry(key: string, entry: FilmstripCacheEntry) {
+  filmstripCache.delete(key);
+  for (const seconds of FILMSTRIP_COARSE_LEVELS) {
+    const bucketKey = filmstripCoarseKey(entry.assetId, seconds, Math.floor(entry.time / seconds));
+    if (filmstripCoarseCache.get(bucketKey) === key) filmstripCoarseCache.delete(bucketKey);
+  }
+  // Cada fotograma exacto posee su propia URL; revocarla al salir del LRU libera memoria.
+  revokeFilmstripUrl(entry.url);
+}
+function setCachedFilmstripFrame(key: string, assetId: string, time: number, url: string) {
+  const previous = filmstripCache.get(key);
+  if (previous) removeFilmstripCacheEntry(key, previous);
+  const entry = { key, assetId, time, url };
+  filmstripCache.set(key, entry);
+  for (const seconds of FILMSTRIP_COARSE_LEVELS) {
+    const bucketKey = filmstripCoarseKey(assetId, seconds, Math.floor(time / seconds));
+    const currentKey = filmstripCoarseCache.get(bucketKey);
+    const current = currentKey ? filmstripCache.get(currentKey) : null;
+    if (!current || Math.abs(current.time - time) < seconds * 0.5) filmstripCoarseCache.set(bucketKey, key);
+  }
+  while (filmstripCache.size > FILMSTRIP_CACHE_LIMIT) {
+    const oldestKey = filmstripCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    const oldest = filmstripCache.get(oldestKey);
+    if (oldest) removeFilmstripCacheEntry(oldestKey, oldest);
+  }
+}
+function getFilmstripVideo(assetId: string, url: string): Promise<HTMLVideoElement | null> {
+  return new Promise((resolve) => {
+    let video = filmstripVideos.get(assetId);
+    if (video && video.src !== url) {
+      video.pause(); video.removeAttribute('src'); video.load();
+      filmstripVideos.delete(assetId); video = undefined;
+    }
+    if (video?.readyState && video.readyState >= 1) {
+      filmstripVideos.delete(assetId); filmstripVideos.set(assetId, video); resolve(video); return;
+    }
+    if (!video) {
+      video = document.createElement('video');
+      video.muted = true; video.playsInline = true; video.preload = 'metadata';
+      filmstripVideos.set(assetId, video);
+      while (filmstripVideos.size > 2) {
+        const oldest = filmstripVideos.keys().next().value;
+        if (!oldest) break;
+        const oldVideo = filmstripVideos.get(oldest);
+        oldVideo?.pause(); oldVideo?.removeAttribute('src'); oldVideo?.load();
+        filmstripVideos.delete(oldest);
+      }
+      const current = video;
+      const done = () => { current.removeEventListener('loadedmetadata', onReady); current.removeEventListener('error', onError); };
+      const onReady = () => { done(); resolve(current); };
+      const onError = () => { done(); resolve(null); };
+      current.addEventListener('loadedmetadata', onReady, { once: true });
+      current.addEventListener('error', onError, { once: true });
+      current.src = url;
+      current.load();
+      return;
+    }
+    const current = video;
+    const onReady = () => { current.removeEventListener('loadedmetadata', onReady); current.removeEventListener('error', onError); resolve(current); };
+    const onError = () => { current.removeEventListener('loadedmetadata', onReady); current.removeEventListener('error', onError); resolve(null); };
+    current.addEventListener('loadedmetadata', onReady, { once: true });
+    current.addEventListener('error', onError, { once: true });
   });
 }
-async function captureFilmstrip(url: string, duration: number): Promise<string[]> {
-  const frames = typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') ? 12 : 20;
-  const video = document.createElement('video');
-  video.muted = true; video.playsInline = true; video.preload = 'auto';
-  video.src = url;
-  await new Promise<void>((res) => { video.onloadedmetadata = () => res(); video.onerror = () => res(); });
-  if (!Number.isFinite(video.duration) || video.duration <= 0) { video.src = ''; return []; }
+function seekFilmstripVideo(video: HTMLVideoElement, time: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const target = clamp(time, 0, Math.max(0, (video.duration || time) - 0.05));
+    if (video.readyState >= 2 && !video.seeking && Math.abs(video.currentTime - target) < 0.05) {
+      resolve(true); return;
+    }
+    let seekCompleted = false;
+    let settled = false;
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timeout);
+      video.removeEventListener('seeked', onSeeked);
+      video.removeEventListener('loadeddata', onFrameReady);
+      video.removeEventListener('canplay', onFrameReady);
+      video.removeEventListener('timeupdate', onFrameReady);
+      video.removeEventListener('error', onError);
+      resolve(ok);
+    };
+    const checkReady = () => {
+      // En películas largas seeked puede llegar antes de que el decoder tenga
+      // un frame disponible. No damos por fallido el seek en ese instante.
+      if (seekCompleted && video.readyState >= 2 && video.videoWidth > 0) finish(true);
+    };
+    const onSeeked = () => { seekCompleted = true; checkReady(); };
+    const onFrameReady = () => checkReady();
+    const onError = () => finish(false);
+    const timeout = window.setTimeout(() => finish(false), 30000);
+    video.addEventListener('seeked', onSeeked);
+    video.addEventListener('loadeddata', onFrameReady);
+    video.addEventListener('canplay', onFrameReady);
+    video.addEventListener('timeupdate', onFrameReady);
+    video.addEventListener('error', onError);
+    try {
+      video.currentTime = target;
+      // Algunos navegadores ya tienen el frame en caché y no emiten loadeddata.
+      checkReady();
+    } catch { finish(false); }
+  });
+}
+async function drawFilmstripFrame(video: HTMLVideoElement, job: FilmstripJob): Promise<string | null> {
+  if (!video.videoWidth || !video.videoHeight) return null;
   const canvas = document.createElement('canvas');
   canvas.width = 96; canvas.height = 54;
   const ctx = canvas.getContext('2d');
-  if (!ctx) { video.src = ''; return []; }
-  const thumbs: string[] = [];
-  const dur = Math.min(duration || video.duration, video.duration);
-  for (let i = 0; i < frames; i++) {
-    const t = (dur * (i + 0.5)) / frames;
-    await seekVideoTo(video, t);
-    ctx.drawImage(video, 0, 0, 96, 54);
-    thumbs.push(canvas.toDataURL('image/jpeg', 0.6));
+  if (!ctx) return null;
+  ctx.drawImage(video, 0, 0, 96, 54);
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.58));
+  if (!blob || job.token.cancelled) return null;
+  const url = URL.createObjectURL(blob);
+  setCachedFilmstripFrame(job.key, job.assetId, job.time, url);
+  return url;
+}
+function takeFilmstripBatch(first: FilmstripJob): FilmstripJob[] {
+  const batch = [first];
+  for (let i = filmstripJobs.length - 1; i >= 0 && batch.length < FILMSTRIP_BATCH_SIZE; i--) {
+    const candidate = filmstripJobs[i];
+    if (candidate.token.cancelled) {
+      filmstripJobs.splice(i, 1); candidate.resolve(null); continue;
+    }
+    if (candidate.assetId === first.assetId && candidate.url === first.url && candidate.token === first.token) {
+      batch.push(candidate); filmstripJobs.splice(i, 1);
+    }
   }
-  video.src = '';
-  return thumbs;
+  // En archivos largos conviene comenzar por el punto visible más temprano y
+  // avanzar cronológicamente: evita saltar primero al centro de una película
+  // y luego volver al principio, reduciendo seeks largos entre GOP distantes.
+  return batch.sort((a, b) => a.time - b.time);
+}
+async function processFilmstripQueue() {
+  if (filmstripQueueRunning) return;
+  filmstripQueueRunning = true;
+  try {
+    while (filmstripJobs.length) {
+      for (let i = filmstripJobs.length - 1; i >= 0; i--) {
+        if (filmstripJobs[i].token.cancelled) {
+          const [stale] = filmstripJobs.splice(i, 1); stale.resolve(null);
+        }
+      }
+      if (!filmstripJobs.length) break;
+      filmstripJobs.sort((a, b) => a.priority - b.priority);
+      const first = filmstripJobs.shift()!;
+      const batch = takeFilmstripBatch(first);
+      try {
+        const video = await getFilmstripVideo(first.assetId, first.url);
+        if (!video) { batch.forEach((job) => job.resolve(null)); continue; }
+        for (const job of batch) {
+          if (job.token.cancelled) { job.resolve(null); continue; }
+          const sought = await seekFilmstripVideo(video, job.time);
+          if (!sought || job.token.cancelled) { job.resolve(null); continue; }
+          try { job.resolve(await drawFilmstripFrame(video, job)); }
+          catch (frameError) {
+            console.warn('[Filmstrip] Falló la captura de un fotograma:', frameError);
+            job.resolve(null);
+          }
+        }
+      } catch (error) {
+        console.warn('[Filmstrip] No se pudo decodificar un fotograma:', error);
+        batch.forEach((job) => job.resolve(null));
+      }
+      // Ceder tiempo al navegador entre tramos para no bloquear la reproducción.
+      if (filmstripJobs.length) await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    }
+  } finally {
+    filmstripQueueRunning = false;
+    if (filmstripJobs.length) void processFilmstripQueue();
+  }
+}
+function requestFilmstripFrame(assetId: string, url: string, time: number, key: string, token: FilmstripToken, priority: number): Promise<string | null> {
+  const cached = getCachedFilmstripFrame(key);
+  if (cached) return Promise.resolve(cached);
+  const existing = filmstripInFlight.get(key);
+  if (existing && existing.token === token && !token.cancelled) return existing.promise;
+  const promise = new Promise<string | null>((resolve) => {
+    filmstripJobs.push({ assetId, url, time, key, token, priority, resolve });
+    void processFilmstripQueue();
+  }).finally(() => {
+    if (filmstripInFlight.get(key)?.promise === promise) filmstripInFlight.delete(key);
+  });
+  filmstripInFlight.set(key, { promise, token });
+  return promise;
 }
 
 type TrimDrag = { id: string; edge: 'start' | 'end'; startX: number; origStart: number; origEnd: number };
@@ -1398,21 +1620,149 @@ ctx.globalAlpha = 1;
 return <canvas ref={ref} className="absolute bottom-0 top-0 h-full" style={{ left: cssLeft, width: cssWidth }} />;
 }
 
-function ClipFilmstrip({ clip }: { clip: Clip }) {
-  const thumbs = filmstripCache.get(clip.assetId);
-  if (!thumbs || thumbs.length === 0) {
-    return <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-cyan-500/10 to-violet-500/10" />;
-  }
-  const eff = effLen(clip);
-  const stripWidthPct = (clip.duration / eff) * 100;
-  const leftPct = -(clip.trimStart / eff) * 100;
+function ClipFilmstrip({ clip, trackStart, pps, scrollRef }: {
+  clip: Clip; trackStart: number; pps: number;
+  scrollRef: { current: HTMLDivElement | null };
+}) {
+  const [viewport, setViewport] = useState<{ left: number; width: number } | null>(null);
+  const [frames, setFrames] = useState<{ key: string; localTime: number; src: string }[]>([]);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const imagesRef = useRef<Map<string, HTMLImageElement>>(new Map());
+  const effectiveDuration = effLen(clip);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    let raf = 0;
+    const update = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => setViewport({ left: el.scrollLeft, width: el.clientWidth }));
+    };
+    update();
+    el.addEventListener('scroll', update, { passive: true });
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => { el.removeEventListener('scroll', update); ro.disconnect(); cancelAnimationFrame(raf); };
+  }, [scrollRef]);
+
+  const clipStartPx = trackStart * pps;
+  const marginPx = 100;
+  const visibleStart = viewport ? clamp((viewport.left - marginPx - clipStartPx) / pps, 0, effectiveDuration) : 0;
+  const visibleEnd = viewport ? clamp((viewport.left + viewport.width + marginPx - clipStartPx) / pps, 0, effectiveDuration) : 0;
+  const visibleWidth = Math.max(1, (visibleEnd - visibleStart) * pps);
+  const thumbStep = Math.max(1 / STUDIO_FPS, 72 / Math.max(pps, 1));
+  const thumbWidth = Math.min(72, thumbStep * pps);
+
+  useEffect(() => {
+    const token: FilmstripToken = { cancelled: false };
+    const targets: { key: string; localTime: number; sourceTime: number }[] = [];
+    if (clip.assetId && clip.url && visibleEnd > visibleStart) {
+      const first = Math.max(0, Math.floor(visibleStart / thumbStep) * thumbStep);
+      for (let localTime = first; localTime <= visibleEnd + 0.0001; localTime += thumbStep) {
+        if (localTime < visibleStart - thumbStep || localTime > effectiveDuration) continue;
+        const sourceTime = clip.trimStart + localTime * clip.speed;
+        if (sourceTime >= clip.trimEnd - 0.001) continue;
+        const frameIndex = Math.max(0, Math.round(sourceTime * STUDIO_FPS));
+        const key = filmstripFrameKey(clip.assetId, frameIndex);
+        if (!targets.some((x) => x.key === key)) targets.push({ key, localTime, sourceTime });
+      }
+    }
+    // Primero pintar el frame exacto si existe; si no, usar el vecino coarse
+    // más cercano mientras se decodifica el fotograma de precisión.
+    const initial = targets.flatMap((target) => {
+      const exact = getCachedFilmstripFrame(target.key);
+      const fallback = exact || getNearestCachedFilmstripFrame(clip.assetId, target.sourceTime, Math.max(2, thumbStep * clip.speed * 1.5));
+      return fallback ? [{ key: target.key, localTime: target.localTime, src: fallback }] : [];
+    });
+    setFrames(initial);
+    const priorityCenter = (visibleStart + visibleEnd) / 2;
+    let pending: { key: string; localTime: number; src: string }[] = [];
+    let flushRaf = 0;
+    const flush = () => {
+      flushRaf = 0;
+      if (!pending.length || token.cancelled) return;
+      const updates = pending; pending = [];
+      setFrames((previous) => {
+        const byKey = new Map(previous.map((frame) => [frame.key, frame]));
+        updates.forEach((frame) => byKey.set(frame.key, frame));
+        return Array.from(byKey.values());
+      });
+    };
+    for (const target of targets) {
+      const priority = Math.abs(target.localTime - priorityCenter);
+      void requestFilmstripFrame(clip.assetId, clip.url, target.sourceTime, target.key, token, priority).then((src) => {
+        if (!src || token.cancelled) return;
+        pending.push({ key: target.key, localTime: target.localTime, src });
+        if (!flushRaf) flushRaf = requestAnimationFrame(flush);
+      });
+    }
+    return () => { token.cancelled = true; if (flushRaf) cancelAnimationFrame(flushRaf); };
+  }, [clip.assetId, clip.url, clip.trimStart, clip.trimEnd, clip.speed, effectiveDuration, visibleStart, visibleEnd, thumbStep]);
+
+  // Mantener vivas las Object URLs mientras este clip las está dibujando.
+  useEffect(() => {
+    const urls = Array.from(new Set(frames.map((frame) => frame.src)));
+    urls.forEach(retainFilmstripUrl);
+    return () => urls.forEach(releaseFilmstripUrl);
+  }, [frames]);
+
+  // Un único canvas por clip reemplaza un div/background por cada miniatura.
+  // Las imágenes se decodifican una vez por URL y se reutilizan en los repintados.
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    let raf = 0;
+    const draw = () => {
+      raf = 0;
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const width = Math.max(1, Math.round(rect.width * dpr));
+      const height = Math.max(1, Math.round(rect.height * dpr));
+      if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      const activeUrls = new Set(frames.map((frame) => frame.src));
+      for (const [url, image] of imagesRef.current) {
+        if (!activeUrls.has(url)) { image.onload = null; image.src = ''; imagesRef.current.delete(url); }
+      }
+      ctx.clearRect(0, 0, width, height);
+      ctx.save(); ctx.scale(dpr, dpr);
+      for (const frame of frames) {
+        let img = imagesRef.current.get(frame.src);
+        if (!img) {
+          img = new Image();
+          imagesRef.current.set(frame.src, img);
+          img.onload = () => { if (!raf) raf = requestAnimationFrame(draw); };
+          img.src = frame.src;
+        }
+        if (!img.complete || !img.naturalWidth) continue;
+        // El canvas solo cubre la porción visible del clip. Así evitamos
+        // superar los límites de dimensión de Canvas en películas largas.
+        const x = (frame.localTime - visibleStart) * pps - thumbWidth / 2;
+        const w = thumbWidth;
+        const h = rect.height;
+        const scale = Math.max(w / img.naturalWidth, h / img.naturalHeight);
+        const sw = w / scale, sh = h / scale;
+        const sx = (img.naturalWidth - sw) / 2, sy = (img.naturalHeight - sh) / 2;
+        ctx.drawImage(img, sx, sy, sw, sh, x, 0, w, h);
+      }
+      ctx.restore();
+    };
+    draw();
+    const ro = new ResizeObserver(() => { if (!raf) raf = requestAnimationFrame(draw); });
+    ro.observe(canvas);
+    return () => { ro.disconnect(); if (raf) cancelAnimationFrame(raf); };
+  }, [frames, visibleStart, visibleWidth, pps, thumbWidth]);
+
   return (
-    <div className="pointer-events-none absolute inset-0 overflow-hidden opacity-60">
-      <div className="absolute top-0 bottom-0 flex" style={{ width: `${stripWidthPct}%`, left: `${leftPct}%` }}>
-        {thumbs.map((src, i) => (
-          <div key={i} className="h-full flex-1" style={{ backgroundImage: `url(${src})`, backgroundSize: 'cover', backgroundPosition: 'center' }} />
-        ))}
-      </div>
+    <div className="pointer-events-none absolute inset-0 overflow-hidden opacity-65">
+      {!frames.length && <div className="absolute inset-0 bg-gradient-to-br from-cyan-500/10 to-violet-500/10" />}
+      <canvas
+        ref={canvasRef}
+        className="absolute top-0 h-full"
+        style={{ left: visibleStart * pps, width: visibleWidth }}
+      />
     </div>
   );
 }
@@ -2042,7 +2392,6 @@ if (proxiesEnabled && c.assetId && !proxyUrlMap.has(c.assetId)) {
             if (pb) proxyUrlMap.set(c.assetId, URL.createObjectURL(pb));
             else enqueueProxy(c.assetId, c.url);
           }
-          enqueueFilmstrip(c.assetId, c.url, c.duration);
           rc.push(c);
         }
         for (const img of proj.imageOverlays || []) {
@@ -2765,6 +3114,9 @@ useEffect(() => { setPropsTab(selectedText?.kind === 'subtitulo' ? 'estilo' : 'i
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') { e.preventDefault(); copySelected(); return; }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') { e.preventDefault(); pasteClipboard(); return; }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') { e.preventDefault(); duplicateItem(); return; }
+      // Dividir en el cabezal de reproducción (Ctrl+B / Cmd+B).
+      // Se intercepta antes que Chrome, que usa Ctrl+B para la barra de marcadores.
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') { e.preventDefault(); splitAtPlayhead(); return; }
       if (e.key === 'Delete' || e.key === 'Backspace') {
         // La selección múltiple tiene prioridad sobre los IDs individuales del inspector.
         // Así Delete/Backspace elimina todos los elementos seleccionados, no solo el último clicado.
@@ -3280,8 +3632,7 @@ const linked: AudioTrack = { id: trackId, assetId, name: `Audio de ${f.name}`, u
 setAudioTracks((prev) => [...prev, linked]);
 }
                     setClips((prev) => [...prev, newClip]);
-setImportProgress({ file: f.name, step: 'Generando miniaturas…', idx: vi, total: videos.length });
-enqueueFilmstrip(assetId, url, duration);
+setImportProgress({ file: f.name, step: 'Preparando video…', idx: vi, total: videos.length });
 if (f.size <= SKIP_HEAVY_BYTES) enqueueProxy(assetId, url);
 else showToast('🎵 Archivo pesado: la forma de onda se está calculando por fragmentos, sin cargar el audio completo en memoria.', 'info', 6000);
           showToast(audioData || isHeavy ? `🎬 Video "${f.name}" agregado · audio vinculado en la pista 🔗` : `🎬 Video "${f.name}" agregado (sin audio)`, 'info');
@@ -3394,30 +3745,6 @@ function toggleProxies() {
     setExportSettings((s) => ({ ...s, ratio: order[(i + 1) % order.length] }));
   }
 
-  // ===== Cola de filmstrips: un clip por vez, sin robarle CPU al playback =====
-  const [filmstripVersion, setFilmstripVersion] = useState(0);
-  const filmstripQueueRef = useRef<{ assetId: string; url: string; duration: number }[]>([]);
-  const filmstripRunningRef = useRef(false);
-  function enqueueFilmstrip(assetId: string, url: string, duration: number) {
-    if (filmstripCache.has(assetId) || filmstripQueueRef.current.some((q) => q.assetId === assetId)) return;
-    filmstripQueueRef.current.push({ assetId, url, duration });
-    if (!filmstripRunningRef.current) window.setTimeout(() => { void processFilmstripQueue(); }, 600);
-  }
-  async function processFilmstripQueue() {
-    filmstripRunningRef.current = true;
-    while (filmstripQueueRef.current.length > 0) {
-      const item = filmstripQueueRef.current.shift()!;
-      if (filmstripCache.has(item.assetId)) continue;
-      try {
-        const thumbs = await captureFilmstrip(item.url, item.duration);
-        if (thumbs.length > 0) {
-          filmstripCache.set(item.assetId, thumbs);
-          setFilmstripVersion((v) => v + 1);
-        }
-      } catch (e) { console.error('[Filmstrip] Error:', e); }
-    }
-    filmstripRunningRef.current = false;
-  }
 
   function togglePlay() { if (!playing) videoRef.current?.play().catch(() => {}); setPlaying(!playing); }
   function updateClip(id: string, patch: Partial<Clip>) { setClips((prev) => prev.map((c) => (c.id === id ? { ...c, ...patch } : c))); }
@@ -6126,7 +6453,6 @@ return css === 'none' ? undefined : css;
 };
 
     void histVersion;
-  void filmstripVersion;
 
 // Bloque dibujador compartido por la pista SUB y la pista T (con elevación directa estilo Premiere/DaVinci)
 const renderTextBlock = (txt: TextOverlay) => {
@@ -6592,7 +6918,7 @@ document.body
             className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-slate-200 transition hover:bg-slate-800"
           >
             <span>{t('studio.ctxSplitHere')}</span>
-            <span className="font-mono text-[10px] text-slate-500">{formatTime(ctxMenu.timeAtCursor)}</span>
+            <span className="font-mono text-[10px] text-slate-500">Ctrl+B</span>
           </button>
 
           {(ctxMenu.itemType === 'audio' || ctxMenu.itemType === 'clip' || ctxMenu.itemType === 'video') && (() => {
@@ -7918,7 +8244,7 @@ title={sh === 'none' ? 'Rectangular' : sh === 'round' ? 'Bordes redondeados' : '
                 return (
                   <React.Fragment key={c.id}>
                     <div data-timeline-event="true" data-clip-item={`clip:${c.id}`} onPointerDown={(e) => startMoveDrag(e, c)} onPointerMove={moveMoveDrag} onPointerUp={endMoveDrag} onPointerCancel={endMoveDrag} style={{ left: videoStarts[i] * pps, width: Math.max(effLen(c) * pps - 2, 8) }} className={`absolute bottom-1 top-1 select-none touch-pan-y overflow-hidden rounded-md border px-2 py-1 ${draggingId === c.id ? 'cursor-grabbing border-cyan-300 bg-cyan-500/30 opacity-60 ring-2 ring-cyan-300' : isEventSelected(c.id) ? 'cursor-grab border-violet-400 bg-violet-500/20 ring-1 ring-violet-400' : i === activeIndex ? 'cursor-grab border-cyan-400 bg-cyan-500/20' : 'cursor-grab border-slate-600 bg-gradient-to-br from-cyan-500/10 to-violet-500/10'}`}>
-                                            <ClipFilmstrip clip={c} />
+                                            <ClipFilmstrip clip={c} trackStart={videoStarts[i]} pps={pps} scrollRef={timelineScrollRef} />
 <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-slate-950/70 via-slate-950/25 to-slate-950/70" />
 {blendLen(i) > 0 && (
   <div className="pointer-events-none absolute bottom-0 right-0 top-0 border-l border-dashed border-violet-300/70"
