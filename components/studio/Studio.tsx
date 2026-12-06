@@ -181,6 +181,15 @@ type ExportSettings = {
 type ExportProgress = { phase: 'preparing' | 'rendering' | 'packaging' | 'done'; percent: number; speed: number } | null;
 
 const DEFAULT_PPS = 60;
+// ===== EDICIÓN FINA POR TECLADO =====
+// Un frame del proyecto = 1/30 s (mismo FPS con el que se compone y exportar).
+// Mantener la flecha NO usa el auto-repeat del sistema operativo: arrancamos
+// un pulso propio, lento y constante, para que el avance fino sea predecible.
+const STUDIO_FPS = 30;
+const FRAME_STEP = 1 / STUDIO_FPS;
+const FRAME_HOLD_DELAY_MS = 320; // espera antes de entrar en avance continuo
+const FRAME_HOLD_MS = 90;        // ~11 frames/segundo: lento y controlable
+
 const MIN_PPS = 12;
 const MAX_PPS = 300;
 const MIN_LEN = 0.2;
@@ -3129,7 +3138,98 @@ blankVideoIfPastEnd(clamped);
     v.currentTime = Math.min(localFile, clip.trimEnd);
   }, []);
 
-  async function addFiles(list: FileList | File[]) {
+    // ===== TECLADO DE TRANSPORTE: Espacio = play/pausa · ←/→ = frame a frame =====
+  // Se monta una sola vez y lee todo por refs: los cambios de selección no
+  // reinician el pulso de una flecha que esté mantenida.
+  const transportBlockedRef = useRef(false);
+  transportBlockedRef.current = Boolean(
+    showExportModal || subtitleFor || subtitleStudioOpen || silenceFor ||
+    mediaLibOpen || commentStudioOpen || transitionPicker !== null ||
+    confirmDialog || ctxMenu || openLaneMenuId
+  );
+  const frameHoldRef = useRef<{ dir: -1 | 0 | 1; delay: number | null; pulse: number | null }>({ dir: 0, delay: null, pulse: null });
+  const frameFlashRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const stopHold = () => {
+      const h = frameHoldRef.current;
+      if (h.delay !== null) { window.clearTimeout(h.delay); h.delay = null; }
+      if (h.pulse !== null) { window.clearInterval(h.pulse); h.pulse = null; }
+      h.dir = 0;
+    };
+    // Feedback perceptible: el timecode destella en cada frame que se mueve.
+    const flashTimecode = () => {
+      const els = [tcDesktopRef.current, tcMobileRef.current];
+      for (const el of els) if (el) el.style.color = '#e0f2fe';
+      if (frameFlashRef.current !== null) window.clearTimeout(frameFlashRef.current);
+      frameFlashRef.current = window.setTimeout(() => {
+        for (const el of els) if (el) el.style.color = '';
+        frameFlashRef.current = null;
+      }, 140);
+    };
+    const stepFrame = (dir: -1 | 1) => {
+      if (playingRef.current) { videoRef.current?.pause(); setPlaying(false); }
+      seek(playheadRef.current + dir * FRAME_STEP);
+      flashTimecode();
+    };
+    const startHold = (dir: -1 | 1) => {
+      stopHold();
+      const h = frameHoldRef.current;
+      h.dir = dir;
+      h.delay = window.setTimeout(() => {
+        h.delay = null;
+        h.pulse = window.setInterval(() => stepFrame(dir), FRAME_HOLD_MS);
+      }, FRAME_HOLD_DELAY_MS);
+    };
+    const isFormField = (el: EventTarget | null) => {
+      const t = el as HTMLElement | null;
+      if (!t || !t.tagName) return false;
+      return t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable;
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (isFormField(e.target)) return;
+      if (e.code === 'Space' || e.key === ' ') {
+        e.preventDefault();
+        if (transportBlockedRef.current) return;
+        stopHold();
+        const next = !playingRef.current;
+        if (next) videoRef.current?.play().catch(() => {});
+        setPlaying(next);
+        return;
+      }
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        if (transportBlockedRef.current) return;
+        if (e.repeat) return; // el pulso propio ya está corriendo
+        const dir: -1 | 1 = e.key === 'ArrowLeft' ? -1 : 1;
+        stepFrame(dir);
+        startHold(dir);
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      const dir: -1 | 1 = e.key === 'ArrowLeft' ? -1 : 1;
+      if (frameHoldRef.current.dir === dir) stopHold();
+    };
+    const onBlur = () => stopHold();
+    const onVisibility = () => { if (document.visibilityState === 'hidden') stopHold(); };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      stopHold();
+      if (frameFlashRef.current !== null) window.clearTimeout(frameFlashRef.current);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+async function addFiles(list: FileList | File[]) {
     const files = Array.from(list);
     const videos = files.filter((f) => f.type.startsWith('video/'));
     // El primer video de un proyecto vacío puede definir el formato inicial.
@@ -7900,7 +8000,7 @@ title={hasTransition ? `${TRANSITION_TYPES.find((x) => x.id === c.transition?.ty
       {/* ===== GRILLA DE IMPORTS MÓVIL ===== */}
          
       <p className="hidden shrink-0 text-center text-[11px] text-slate-600 lg:block">
-        Shift + clic = selección múltiple · Arrastrá clips seleccionados para moverlos juntos · Arrastrá el fondo vacío con el mouse = desplazarte por la timeline · Ruedita = zoom · Ctrl+Z deshacer · Tu proyecto se autoguarda en este navegador · Supr = eliminar seleccionado · ✨ entre clips = transición · 🟢 Previsualizar = verlas en el preview
+        Shift + clic = selección múltiple · Arrastrá clips seleccionados para moverlos juntos · Arrastrá el fondo vacío con el mouse = desplazarte por la timeline · Ruedita = zoom · Ctrl+Z deshacer · Espacio = play/pausa · ←/→ = frame a frame (mantener apretado = avance lento) · Tu proyecto se autoguarda en este navegador · Supr = eliminar seleccionado · ✨ entre clips = transición · 🟢 Previsualizar = verlas en el preview
       </p>
     </div>
   );
