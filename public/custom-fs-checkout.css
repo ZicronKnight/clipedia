@@ -1,26 +1,37 @@
 /* ============================================================
    CLIPEDIA · FREEMIUS CHECKOUT
-   Tema oscuro cyan/violeta — versión conservadora
-   Mantiene intactos los contenedores y el layout de Freemius.
+   Tema oscuro cyan/violeta — basado en el sistema oficial de
+   variables CSS de Freemius. No altera wrappers ni layout.
    ============================================================ */
 
 :root {
   color-scheme: dark;
+
+  /* Paleta neutral de Freemius: superficies, texto y separadores. */
+  --fs-ds-neutral-10:  #f1f2ff;
+  --fs-ds-neutral-100: #d9def2;
+  --fs-ds-neutral-200: #b7bfdc;
+  --fs-ds-neutral-300: #929dbf;
+  --fs-ds-neutral-400: #7480a4;
+  --fs-ds-neutral-500: #596586;
+  --fs-ds-neutral-600: #414d70;
+  --fs-ds-neutral-700: #2b3556;
+  --fs-ds-neutral-800: #1a2340;
+  --fs-ds-neutral-900: #0d1429;
+
+  /* Acento principal Clipedia. */
+  --fs-ds-theme-primary-accent-color: #8b5cf6;
+  --fs-ds-theme-primary-accent-color-hover: #a78bfa;
+
+  /* Colores auxiliares de marca. */
   --clip-bg: #090b18;
-  --clip-bg-soft: #101329;
   --clip-surface: #11152b;
   --clip-field: #0c1022;
-  --clip-border: rgba(139, 125, 255, .24);
-  --clip-border-hover: rgba(139, 125, 255, .52);
+  --clip-border: rgba(139, 125, 255, .28);
   --clip-text: #edf0ff;
   --clip-muted: #a5aec9;
-  --clip-subtle: #77819f;
   --clip-violet: #8b5cf6;
-  --clip-violet-dark: #6555dc;
   --clip-cyan: #35d5ee;
-  --clip-green: #62dfb1;
-  --clip-red: #fb7185;
-  --clip-radius: 10px;
 }
 
 html {
@@ -42,46 +53,34 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-/* Tipografía: no se modifican dimensiones ni fondos de contenedores. */
-body, p, span, small, li, dt, dd {
-  color: inherit;
-}
-
-h1, h2, h3, h4, h5, h6 {
+/* Tipografía: sólo color y acabado, nunca dimensiones de layout. */
+h1, h2, h3, h4, h5, h6,
+strong, b {
   color: #fff !important;
-  letter-spacing: -.02em;
 }
 
 label, legend {
   color: #dce2f8 !important;
-  font-weight: 600;
 }
 
 p, small {
   color: var(--clip-muted);
 }
 
-strong, b {
-  color: #fff;
-}
-
 a {
   color: var(--clip-cyan) !important;
   text-decoration-color: rgba(53, 213, 238, .35);
-  transition: color .18s ease, text-decoration-color .18s ease;
 }
 
 a:hover {
   color: #8ceeff !important;
-  text-decoration-color: currentColor;
 }
 
 hr {
-  border: 0 !important;
-  border-top: 1px solid var(--clip-border) !important;
+  border-color: var(--clip-border) !important;
 }
 
-/* Campos de formulario. No se tocan wrappers ni elementos internos. */
+/* Campos reales: sin tocar los contenedores que los rodean. */
 input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]),
 select,
 textarea {
@@ -89,15 +88,8 @@ textarea {
   color: #f7f8ff !important;
   background: var(--clip-field) !important;
   border: 1px solid var(--clip-border) !important;
-  border-radius: var(--clip-radius) !important;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.025) !important;
-  transition: border-color .18s ease, box-shadow .18s ease, background-color .18s ease;
-}
-
-input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]):hover,
-select:hover,
-textarea:hover {
-  border-color: var(--clip-border-hover) !important;
+  border-radius: 9px !important;
+  box-shadow: none !important;
 }
 
 input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]):focus,
@@ -110,7 +102,7 @@ textarea:focus {
 
 input::placeholder,
 textarea::placeholder {
-  color: var(--clip-subtle) !important;
+  color: #77819f !important;
   opacity: 1;
 }
 
@@ -119,59 +111,27 @@ input[type="radio"] {
   accent-color: var(--clip-violet);
 }
 
-input:-webkit-autofill,
-input:-webkit-autofill:hover,
-input:-webkit-autofill:focus {
-  -webkit-text-fill-color: #f7f8ff !important;
-  -webkit-box-shadow: 0 0 0 1000px var(--clip-field) inset !important;
-  caret-color: #fff;
-}
-
-/* Botones secundarios y selectores de método de pago. */
+/* Botones secundarios. El CTA principal conserva el tratamiento propio
+   que define Freemius mediante sus variables de tema. */
 button,
 input[type="button"],
 input[type="reset"] {
   color: var(--clip-text) !important;
-  background: rgba(139, 92, 246, .075) !important;
-  border: 1px solid var(--clip-border) !important;
-  border-radius: var(--clip-radius) !important;
+  background-color: rgba(139, 92, 246, .075) !important;
+  border-color: var(--clip-border) !important;
+  border-radius: 9px !important;
   box-shadow: none !important;
-  transition: border-color .18s ease, background-color .18s ease, filter .18s ease;
 }
 
 button:hover,
 input[type="button"]:hover,
 input[type="reset"]:hover {
   color: #fff !important;
-  background: rgba(139, 92, 246, .15) !important;
-  border-color: var(--clip-border-hover) !important;
+  background-color: rgba(139, 92, 246, .15) !important;
+  border-color: rgba(139, 125, 255, .55) !important;
 }
 
-/* Acción principal del checkout. */
-button[type="submit"],
-input[type="submit"] {
-  color: #fff !important;
-  background: linear-gradient(105deg, var(--clip-violet-dark), var(--clip-violet) 58%, #7469ed) !important;
-  border: 1px solid transparent !important;
-  border-radius: 999px !important;
-  box-shadow: 0 7px 24px rgba(105, 83, 225, .28) !important;
-  font-weight: 700 !important;
-  text-shadow: 0 1px 1px rgba(0,0,0,.12);
-}
-
-button[type="submit"]:hover,
-input[type="submit"]:hover {
-  filter: brightness(1.1);
-  box-shadow: 0 9px 28px rgba(139, 92, 246, .4) !important;
-}
-
-button:disabled,
-input:disabled {
-  cursor: not-allowed;
-  opacity: .58;
-}
-
-/* Estados accesibles y selección. */
+/* Accesibilidad y selección. */
 :focus-visible {
   outline: 2px solid var(--clip-cyan) !important;
   outline-offset: 2px;
@@ -182,15 +142,9 @@ input:disabled {
   background: rgba(139, 92, 246, .4);
 }
 
-/* Descuentos y estados: sólo elementos semánticos conocidos. */
 [role="alert"],
 [aria-invalid="true"] {
-  color: var(--clip-red) !important;
-}
-
-[aria-selected="true"],
-[aria-checked="true"] {
-  border-color: var(--clip-violet) !important;
+  color: #fb7185 !important;
 }
 
 /* Scrollbar discreta. */
@@ -199,24 +153,14 @@ input:disabled {
   scrollbar-color: #514b79 #111326;
 }
 
-::-webkit-scrollbar {
-  width: 9px;
-  height: 9px;
-}
-
-::-webkit-scrollbar-track {
-  background: #111326;
-}
-
+::-webkit-scrollbar { width: 9px; height: 9px; }
+::-webkit-scrollbar-track { background: #111326; }
 ::-webkit-scrollbar-thumb {
   background: #514b79;
   border: 2px solid #111326;
   border-radius: 999px;
 }
-
-::-webkit-scrollbar-thumb:hover {
-  background: #7569b5;
-}
+::-webkit-scrollbar-thumb:hover { background: #7569b5; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
