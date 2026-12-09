@@ -1,94 +1,109 @@
 /*
-  CLIPEDIA · FREEMIUS CHECKOUT
-  Tema oscuro cyan/violeta basado en los selectores reales inspeccionados.
-  Mantiene intactos el layout, las columnas y los componentes de pago embebidos.
+  CLIPEDIA · FREEMIUS CHECKOUT v2
+  Ajustado a la captura real y a la estructura DOM inspeccionada.
+  Mantiene intactos el grid de Freemius y los iframes de Stripe/PayPal.
 */
 
-/* ── Paleta ─────────────────────────────────────────────────── */
 :root {
   color-scheme: dark;
   --clip-bg: #080b18;
-  --clip-surface: #10162a;
-  --clip-surface-raised: #151c34;
-  --clip-field: #0d1326;
-  --clip-border: rgba(139, 92, 246, .28);
-  --clip-border-strong: rgba(139, 92, 246, .55);
+  --clip-panel: #10162a;
+  --clip-panel-2: #151c34;
+  --clip-field: #0c1224;
+  --clip-border: rgba(139, 92, 246, .30);
+  --clip-border-focus: #8b5cf6;
   --clip-text: #eef1ff;
-  --clip-muted: #a1acc9;
-  --clip-subtle: #7481a5;
-  --clip-violet: #8b5cf6;
-  --clip-violet-dark: #6650df;
+  --clip-muted: #a5afca;
+  --clip-placeholder: #7783a5;
+  --clip-violet: #7655e8;
+  --clip-violet-light: #9564f5;
   --clip-cyan: #22d3ee;
   --clip-green: #6ee7b7;
-  --clip-red: #fb7185;
 }
 
-/* ── Lienzo exterior ────────────────────────────────────────── */
+/* Fondo de la página y shells exteriores de Freemius.
+   Se incluyen raíces habituales para cubrir las franjas claras exteriores. */
 html,
-body {
+body,
+body > div,
+#app,
+#root,
+main {
   min-height: 100%;
-  background: var(--clip-bg) !important;
+  background-color: var(--clip-bg) !important;
   color: var(--clip-text);
   color-scheme: dark;
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
-/* Contenedores raíz que aparecen en el DOM inspeccionado.
-   No se aplican reglas globales a div, section, form ni wrappers genéricos. */
+/* Área principal del checkout */
 .fs-checkout-wrapper,
-#mode,
 .fs-checkout-wrapper--is-independent,
-.fs-checkout-wrapper--is-full-size {
-  background-color: var(--clip-bg) !important;
-  color: var(--clip-text);
-}
-
-/* ── Formulario: se conserva el grid y el espaciado de Freemius ─ */
-.fs-checkout-form,
-.fs-checkout-form__inner,
+.fs-checkout-wrapper--is-full-size,
+#mode,
 .fs-checkout-form__details,
-.fsds-container-padding.fs-billing {
+.fs-checkout-form__inner,
+.fs-checkout-form {
+  background-color: transparent !important;
+  color: var(--clip-text) !important;
+}
+
+/* No tocar dimensiones, grid, columnas ni márgenes estructurales. */
+.fs-checkout-form--is-two-column {
   color: var(--clip-text);
 }
 
-/* ── Campos ─────────────────────────────────────────────────── */
+/* Campos: el borde y el fondo van SOLO en el contenedor exterior.
+   El control-slot está anidado dentro y debe permanecer transparente. */
 .fs-input-container {
-  color: var(--clip-text);
+  color: var(--clip-text) !important;
 }
 
 .fs-input-container__label {
-  color: var(--clip-muted) !important;
-  font-weight: 600;
+  color: #f0f2ff !important;
+  font-weight: 600 !important;
 }
 
-.fs-input-container__control,
-.fs-input-container__control-slot {
+.fs-input-container__control {
   background: var(--clip-field) !important;
-  border-color: var(--clip-border) !important;
+  border: 1px solid var(--clip-border) !important;
+  border-radius: 9px !important;
+  box-shadow: none !important;
   color: var(--clip-text) !important;
+  overflow: hidden;
 }
 
-.fs-input-container__control:focus-within,
-.fs-input-container__control-slot:focus-within {
-  border-color: var(--clip-violet) !important;
-  box-shadow: 0 0 0 2px rgba(139, 92, 246, .15);
+.fs-input-container__control:focus-within {
+  border-color: var(--clip-border-focus) !important;
+  box-shadow: 0 0 0 2px rgba(139, 92, 246, .14) !important;
 }
 
+/* Evita el segundo recuadro/línea interior que se veía en la captura. */
+.fs-input-container__control-slot {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+.fs-input-container__control-slot input,
+.fs-input-container__control-slot select,
+.fs-input-container__control-slot textarea,
 .fs-input-container input,
 .fs-input-container select,
-.fs-input-container textarea,
-#user_email {
+.fs-input-container textarea {
   background: transparent !important;
   color: var(--clip-text) !important;
-  border-color: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
   box-shadow: none !important;
+  outline: 0;
   caret-color: var(--clip-cyan);
 }
 
 .fs-input-container input::placeholder,
 .fs-input-container textarea::placeholder {
-  color: var(--clip-subtle) !important;
-  opacity: 1;
+  color: var(--clip-placeholder) !important;
+  opacity: 1 !important;
 }
 
 .fs-input-container input:-webkit-autofill,
@@ -99,36 +114,49 @@ body {
   caret-color: var(--clip-cyan);
 }
 
-/* Indicador de campo válido */
 .fs-input-container__valid-icon {
   color: var(--clip-green) !important;
 }
 
-/* ── Resumen de compra ──────────────────────────────────────── */
-.fs-cart-header {
+/* Mensajes de validación: legibles, sin convertirlos en cajas decorativas. */
+.fs-input-container__error,
+.fs-input-container__validation,
+.fs-input-container [class*="error"],
+.fs-input-container [class*="invalid"] {
+  color: #fda4af;
+}
+
+/* Métodos de pago: solo el contenedor exterior, sin interferir con iframes. */
+.fs-checkout-form [class*="payment-method"],
+.fs-checkout-form [class*="payment-method"] label {
   color: var(--clip-text);
 }
 
+/* Resumen de compra */
+.fs-cart-header,
 .fs-cart-header__body {
-  background: var(--clip-surface) !important;
   color: var(--clip-text) !important;
-  border: 1px solid var(--clip-border) !important;
-  border-radius: 12px;
 }
 
-/* ── Botón principal ────────────────────────────────────────── */
+.fs-cart-header__body {
+  background: var(--clip-panel) !important;
+  border: 1px solid var(--clip-border) !important;
+  border-radius: 12px !important;
+}
+
+/* Botón principal */
 .fs-cta.fs-cta--appearance-primary {
   background: linear-gradient(105deg, #6650df 0%, #8058ed 55%, #9864f5 100%) !important;
   color: #fff !important;
-  border: 1px solid rgba(190, 169, 255, .25) !important;
+  border: 1px solid rgba(190, 169, 255, .28) !important;
   border-radius: 999px !important;
-  box-shadow: 0 7px 24px rgba(112, 76, 224, .30) !important;
+  box-shadow: 0 7px 24px rgba(112, 76, 224, .28) !important;
   transition: filter .18s ease, box-shadow .18s ease;
 }
 
 .fs-cta.fs-cta--appearance-primary:hover {
-  filter: brightness(1.09);
-  box-shadow: 0 9px 30px rgba(139, 92, 246, .42) !important;
+  filter: brightness(1.08);
+  box-shadow: 0 9px 28px rgba(139, 92, 246, .40) !important;
 }
 
 .fs-cta.fs-cta--appearance-primary:focus-visible {
@@ -136,7 +164,7 @@ body {
   outline-offset: 3px;
 }
 
-/* ── Tipografía y enlaces ────────────────────────────────────── */
+/* Texto y enlaces */
 .fs-checkout-wrapper h1,
 .fs-checkout-wrapper h2,
 .fs-checkout-wrapper h3,
@@ -151,20 +179,19 @@ body {
 }
 
 .fs-checkout-wrapper a:hover {
-  color: #9af2fc;
+  color: #a5f3fc;
 }
 
-/* ── Separadores y selección ─────────────────────────────────── */
 .fs-checkout-wrapper hr {
-  border-color: rgba(139, 92, 246, .22);
+  border-color: rgba(139, 92, 246, .22) !important;
 }
 
+/* Selección y scrollbar */
 ::selection {
   color: #fff;
   background: rgba(139, 92, 246, .42);
 }
 
-/* ── Scrollbar ──────────────────────────────────────────────── */
 * {
   scrollbar-color: #514b79 #11162a;
   scrollbar-width: thin;
