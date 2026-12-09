@@ -194,3 +194,9 @@ sfx-manifest.json
 /verificar-limites.mjs
 /verificar-motor-intacto.mjs
 /limpiar-repo.mjs
+
+# Parches locales
+*.bak-*
+*.mjs
+cloudflared.exe
+.env.local

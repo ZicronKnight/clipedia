@@ -46,6 +46,14 @@ const MATRIX: { g: string; hue: string; rows: { l: string; free: Cell; plus: Cel
     ],
   },
   {
+    g: 'g5', hue: '#f472b6',
+    rows: [
+      { l: 'g5r1', free: false, plus: true },
+      { l: 'g5r2', free: false, plus: true },
+      { l: 'g5r3', free: false, plus: true },
+    ],
+  },
+  {
     g: 'g3', hue: '#34d399',
     rows: [
       { l: 'g3r1', free: true, plus: true },
@@ -113,7 +121,7 @@ export default function PlusPricing() {
     if (v === true) return <Mark kind="yes" hue={tone === 'plus' ? '#a78bfa' : '#34d399'} />;
     if (v === false) return <Mark kind="no" />;
     return (
-      <span className={cx('text-[12px] font-bold leading-tight',
+      <span className={cx('text-center text-[10px] font-bold leading-tight sm:text-[12px]',
         tone === 'plus' ? 'text-violet-200' : LIMITED.has(v) ? 'text-amber-300' : 'text-emerald-300')}>
         {t('plus.cmp.' + v)}
       </span>
@@ -126,7 +134,7 @@ export default function PlusPricing() {
     h: ['text-emerald-300', 'text-pink-300', 'text-violet-300', 'text-amber-200', 'text-cyan-200', 'text-sky-200'][n - 1],
   }));
   const plusFeatures = [1, 2, 3, 7, 4, 5, 6].map((n) => t(`plus.feat.f${n}`));
-  const faq = [1, 2, 3, 4, 5, 6, 7].map((n) => ({ q: t(`plus.faq.q${n}`), a: t(`plus.faq.a${n}`) }));
+  const faq = [1, 2, 3, 4, 5, 6].map((n) => ({ q: t(`plus.faq.q${n}`), a: t(`plus.faq.a${n}`) }));
 
   return (
     <div className="relative isolate overflow-hidden bg-[#070914] text-slate-100">
@@ -263,22 +271,22 @@ export default function PlusPricing() {
         </div>
         <div data-reveal className="overflow-hidden rounded-[18px] border border-white/[0.1] bg-[#0a0c18]/80">
           <div className="pricing-scroll overflow-x-auto">
-            <div className="min-w-[610px]">
-              <div className="sticky top-0 z-20 grid grid-cols-[minmax(0,1fr)_130px_140px] gap-3 border-b border-white/[0.14] bg-[#0e1120] px-5 py-4 shadow-[0_6px_16px_rgba(4,6,14,0.75)] sm:grid-cols-[minmax(0,1fr)_160px_170px]">
+            <div className="min-w-0 sm:min-w-[610px]">
+              <div className="sticky top-0 z-20 grid grid-cols-[minmax(0,1fr)_68px_68px] gap-2 border-b border-white/[0.14] bg-[#0e1120] px-3 py-3 shadow-[0_6px_16px_rgba(4,6,14,0.75)] sm:grid-cols-[minmax(0,1fr)_160px_170px] sm:gap-3 sm:px-5 sm:py-4">
                 <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">{t('plus.cmp.colFn')}</span>
-                <span className="text-center text-[11px] font-semibold text-slate-300">{t('plus.cmp.colFree')}</span>
-                <span className="text-center text-[11px] font-semibold text-violet-200">{t('plus.cmp.colPlus')}</span>
+                <span className="text-center text-[10px] font-semibold text-slate-300 sm:text-[11px]">{t('plus.cmp.colFree')}</span>
+                <span className="text-center text-[10px] font-semibold text-violet-200 sm:text-[11px]">{t('plus.cmp.colPlus')}</span>
               </div>
               {MATRIX.map((g) => (
                 <div key={g.g}>
-                  <div className="relative z-10 flex items-center gap-2 border-b border-white/[0.08] bg-[#0a0d18] px-5 py-3">
+                  <div className="relative z-10 flex items-center gap-2 border-b border-white/[0.08] bg-[#0a0d18] px-3 py-3 sm:px-5">
                     <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: g.hue, boxShadow: '0 0 8px ' + g.hue + '88' }} />
-                    <span className="text-[10px] font-semibold uppercase tracking-[.15em]" style={{ color: g.hue }}>{t('plus.cmp.' + g.g)}</span>
+                    <span className="min-w-0 text-[10px] font-semibold uppercase leading-4 tracking-[.12em] sm:tracking-[.15em]" style={{ color: g.hue }}>{t('plus.cmp.' + g.g)}</span>
                   </div>
                   {g.rows.map((r, i) => (
-                    <div key={r.l} className={cx('grid grid-cols-[minmax(0,1fr)_130px_140px] items-center gap-3 px-5 py-3 transition-colors hover:bg-white/[0.02] sm:grid-cols-[minmax(0,1fr)_160px_170px]', i % 2 === 1 && 'bg-white/[0.012]')}>
+                    <div key={r.l} className={cx('grid grid-cols-[minmax(0,1fr)_68px_68px] items-center gap-2 px-3 py-3 transition-colors hover:bg-white/[0.02] sm:grid-cols-[minmax(0,1fr)_160px_170px] sm:gap-3 sm:px-5', i % 2 === 1 && 'bg-white/[0.012]')}>
                       <div>
-                        <p className="text-[12px] leading-5 text-slate-300">{t('plus.cmp.' + r.l)}</p>
+                        <p className="text-[11px] leading-4 text-slate-300 sm:text-[12px] sm:leading-5">{t('plus.cmp.' + r.l)}</p>
                         {r.note && <p className="mt-0.5 text-[10px] leading-4 text-slate-500">{t('plus.cmp.' + r.note)}</p>}
                       </div>
                       <div className="flex justify-center"><Value v={r.free} tone="free" /></div>
