@@ -5,10 +5,9 @@ import { useI18n } from '@/lib/i18n';
 import PlusCheckoutButton from '@/components/PlusCheckoutButton';
 
 /* ═══════════════════════════════════════════════════════════════
-   CHECKOUT · pegá acá las URLs reales cuando conectes la pasarela.
-   Vacías = activación manual por email (beta privada), sin callejones.
+   PAGO · lo abre PlusCheckoutButton (Freemius; Paddle de respaldo).
+   El acceso lo decide el servidor vía webhook, no el navegador.
    ═══════════════════════════════════════════════════════════════ */
-const CHECKOUT = { mensual: '', anual: '' };
 const MAIL = 'soporte@clipedia.net';
 
 const PRICE_MONTH = 4.99;
@@ -101,9 +100,6 @@ export default function PlusPricing() {
   const [shieldOk, setShieldOk] = useState(true);
   useReveal();
 
-  const ctaHref = (plan: 'mensual' | 'anual') =>
-    CHECKOUT[plan] ||
-    `mailto:${MAIL}?subject=${encodeURIComponent(`Quiero Clipedia Plus ${plan} (beta privada)`)}&body=${encodeURIComponent(`Hola! Quiero activar Plus ${plan}.\n\nPlan: ${plan === 'anual' ? `Anual — USD ${usd(PRICE_YEAR)}/año` : `Mensual — USD ${usd(PRICE_MONTH)}/mes`}\nEmail de mi cuenta: `)}`;
 
   const subtleIcon = (kind: 'check' | 'shield') => {
     const paths = {
@@ -129,7 +125,7 @@ export default function PlusPricing() {
     t: t(`plus.ff.c${n}t`), d: t(`plus.ff.c${n}d`),
     h: ['text-emerald-300', 'text-pink-300', 'text-violet-300', 'text-amber-200', 'text-cyan-200', 'text-sky-200'][n - 1],
   }));
-  const plusFeatures = [1, 2, 3, 4, 5, 6].map((n) => t(`plus.feat.f${n}`));
+  const plusFeatures = [1, 2, 3, 7, 4, 5, 6].map((n) => t(`plus.feat.f${n}`));
   const faq = [1, 2, 3, 4, 5, 6, 7].map((n) => ({ q: t(`plus.faq.q${n}`), a: t(`plus.faq.a${n}`) }));
 
   return (
@@ -234,11 +230,6 @@ export default function PlusPricing() {
           </article>
         </div>
 
-        {!CHECKOUT.mensual && !CHECKOUT.anual && (
-          <p data-reveal className="mx-auto mt-6 max-w-3xl rounded-xl border border-white/[0.09] bg-white/[0.025] px-4 py-3 text-center text-[11px] leading-5 text-slate-400">
-            <span className="font-semibold text-slate-200">{t('plus.beta.bold')}</span> {t('plus.beta.body')}
-          </p>
-        )}
       </section>
 
       {/* ══════════ PRIVACIDAD ══════════ */}

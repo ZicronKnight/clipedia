@@ -8,7 +8,7 @@ export const metadata = buildMetadata('es', 'plus');const FAQ_LD = [
   { q: '¿Cómo funcionan las 3 descargas y el export diario?', a: 'Con cuenta gratis tenés 3 descargas de clips en 1080p por día y 1 export del Studio en 1080p por día. Se renuevan a medianoche. El 720p no tiene techo.' },
   { q: '¿El plan anual se cobra todo junto?', a: 'Sí: USD 39.99 una vez por año, equivalente a USD 3.33 por mes. Frente a 12 meses sueltos (USD 59.88) ahorrás USD 19.89. Conviene desde el mes 9.' },
   { q: '¿Puedo cancelar cuando quiera?', a: 'Sí, en un clic desde tu cuenta. Mantenés el acceso hasta el final del período pagado y tus proyectos siguen guardados en tu navegador.' },
-  { q: '¿Qué métodos de pago van a aceptar?', a: 'Al lanzamiento: tarjetas y PayPal a través de Freemius, nuestro comerciante registrado (merchant of record). Durante la beta privada la activación es manual por email, sin tarjeta.' },
+  { q: '¿Qué métodos de pago van a aceptar?', a: 'Al lanzamiento: tarjetas y PayPal a través de Freemius, nuestro comerciante registrado (merchant of record).' },
 ];
 
 export default function PlusPage() {

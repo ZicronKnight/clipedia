@@ -32,16 +32,16 @@ export default function FreemiusPlusButton({ plan, className, children }: Props)
   };
 
   return (
-    <span className="block">
+    <>
       <button type="button" onClick={abrir} disabled={busy} className={className}>
         {busy ? 'Abriendo checkout…' : children}
       </button>
       {freemiusSandbox && (
-        <span className="mt-1.5 block text-center text-[10px] font-bold text-amber-300">
+        <span className="mt-1.5 block w-full text-center text-[10px] font-bold text-amber-300">
           Modo prueba: no se cobra dinero real
         </span>
       )}
-      {msg && <span className="mt-1.5 block text-center text-[11px] text-rose-300">{msg}</span>}
-    </span>
+      {msg && <span className="mt-1.5 block w-full text-center text-[11px] text-rose-300">{msg}</span>}
+    </>
   );
 }
