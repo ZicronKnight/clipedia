@@ -1,201 +1,228 @@
-/* ═══════════════════════════════════════════════════════════════
-   Clipedia · piel del checkout de Freemius
-   https://clipedia.net/custom-fs-checkout.css
-
-   Regla de oro: los envoltorios quedan TRANSPARENTES.
-   Sólo se pintan etiquetas reales (input, select, button) y el lienzo.
-   Nada de fondos ni bordes sobre [class*=container|box|label|field]:
-   eso convertía cada etiqueta en una caja y rompía el resumen.
-   ═══════════════════════════════════════════════════════════════ */
+/* ============================================================
+   CLIPEDIA · FREEMIUS CHECKOUT
+   Tema oscuro cyan/violeta — versión conservadora
+   Mantiene intactos los contenedores y el layout de Freemius.
+   ============================================================ */
 
 :root {
-  --clip-bg:      #070914;
-  --clip-glow:    #141034;
-  --clip-field:   #0d1020;
-  --clip-line:    rgba(139, 92, 246, .22);
-  --clip-line-hi: rgba(139, 92, 246, .48);
-  --clip-fg:      #e8ecf8;
-  --clip-dim:     #9aa4c0;
-  --clip-mute:    #6b7594;
-  --clip-violet:  #8b5cf6;
-  --clip-deep:    #6256d9;
-  --clip-cyan:    #22d3ee;
-  --clip-mint:    #6ee7b7;
-  --clip-amber:   #fbbf24;
-  --clip-rose:    #fb7185;
+  color-scheme: dark;
+  --clip-bg: #090b18;
+  --clip-bg-soft: #101329;
+  --clip-surface: #11152b;
+  --clip-field: #0c1022;
+  --clip-border: rgba(139, 125, 255, .24);
+  --clip-border-hover: rgba(139, 125, 255, .52);
+  --clip-text: #edf0ff;
+  --clip-muted: #a5aec9;
+  --clip-subtle: #77819f;
+  --clip-violet: #8b5cf6;
+  --clip-violet-dark: #6555dc;
+  --clip-cyan: #35d5ee;
+  --clip-green: #62dfb1;
+  --clip-red: #fb7185;
+  --clip-radius: 10px;
 }
 
-/* ── Lienzo ───────────────────────────────────────────────── */
 html {
-  background-color: var(--clip-bg) !important;
+  min-height: 100%;
+  background: var(--clip-bg) !important;
 }
 
 body {
+  min-height: 100vh;
+  margin: 0;
+  color: var(--clip-text) !important;
   background-color: var(--clip-bg) !important;
   background-image:
-    radial-gradient(ellipse 70% 45% at 50% -8%, rgba(99, 102, 241, .22), transparent 62%),
-    radial-gradient(ellipse 55% 40% at 100% 105%, rgba(34, 211, 238, .07), transparent 66%),
-    linear-gradient(180deg, var(--clip-glow) 0%, var(--clip-bg) 45%) !important;
+    radial-gradient(ellipse 72% 46% at 50% 0%, rgba(91, 76, 190, .19), transparent 70%),
+    radial-gradient(ellipse 48% 42% at 100% 100%, rgba(34, 211, 238, .065), transparent 72%) !important;
   background-attachment: fixed !important;
-  color: var(--clip-fg) !important;
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Inter, Roboto, sans-serif !important;
-  -webkit-font-smoothing: antialiased !important;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif !important;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
-/* ── Envoltorios: transparentes, sin caja ─────────────────── */
-main, section, form, fieldset, header, footer, div,
-[class*="checkout"], [class*="container"], [class*="wrapper"],
-[class*="content"], [class*="panel"], [class*="card"],
-[class*="box"], [class*="summary"], [class*="section"],
-[class*="row"], [class*="group"], [class*="field"],
-[class*="column"], [class*="grid"], [class*="inner"] {
-  background-color: transparent !important;
-  background-image: none !important;
-  box-shadow: none !important;
-  color: inherit !important;
-}
-
-/* ── Etiquetas y textos ───────────────────────────────────── */
-label, legend,
-[class*="label"], [class*="title"], [class*="heading"] {
-  background-color: transparent !important;
-  border: 0 !important;
-  box-shadow: none !important;
-  padding-left: 0 !important;
-}
-
-label, legend, [class*="label"] {
-  color: var(--clip-dim) !important;
-  font-weight: 600 !important;
+/* Tipografía: no se modifican dimensiones ni fondos de contenedores. */
+body, p, span, small, li, dt, dd {
+  color: inherit;
 }
 
 h1, h2, h3, h4, h5, h6 {
-  color: #ffffff !important;
-  letter-spacing: -.02em !important;
+  color: #fff !important;
+  letter-spacing: -.02em;
 }
 
-strong, b,
-[class*="total"], [class*="price"], [class*="amount"] {
-  color: #ffffff !important;
+label, legend {
+  color: #dce2f8 !important;
+  font-weight: 600;
 }
 
-[class*="desc"], [class*="subtitle"], [class*="hint"],
-[class*="note"], [class*="muted"] {
-  color: var(--clip-dim) !important;
+p, small {
+  color: var(--clip-muted);
 }
 
-a, [class*="link"] {
+strong, b {
+  color: #fff;
+}
+
+a {
   color: var(--clip-cyan) !important;
-  transition: color .18s ease !important;
+  text-decoration-color: rgba(53, 213, 238, .35);
+  transition: color .18s ease, text-decoration-color .18s ease;
 }
 
-a:hover, [class*="link"]:hover { color: #67e8f9 !important; }
-
-hr, [class*="divider"], [class*="separator"] {
-  border-color: var(--clip-line) !important;
-  background-color: var(--clip-line) !important;
+a:hover {
+  color: #8ceeff !important;
+  text-decoration-color: currentColor;
 }
 
-/* ── Campos reales ────────────────────────────────────────── */
-input, select, textarea {
-  background-color: var(--clip-field) !important;
-  color: #ffffff !important;
-  border: 1px solid var(--clip-line) !important;
-  border-radius: 10px !important;
-  box-shadow: none !important;
-  transition: border-color .18s ease, box-shadow .18s ease !important;
+hr {
+  border: 0 !important;
+  border-top: 1px solid var(--clip-border) !important;
 }
 
-input::placeholder, textarea::placeholder { color: var(--clip-mute) !important; }
-input:hover, select:hover, textarea:hover { border-color: var(--clip-line-hi) !important; }
+/* Campos de formulario. No se tocan wrappers ni elementos internos. */
+input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]),
+select,
+textarea {
+  box-sizing: border-box;
+  color: #f7f8ff !important;
+  background: var(--clip-field) !important;
+  border: 1px solid var(--clip-border) !important;
+  border-radius: var(--clip-radius) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.025) !important;
+  transition: border-color .18s ease, box-shadow .18s ease, background-color .18s ease;
+}
 
-input:focus, select:focus, textarea:focus {
-  border-color: var(--clip-violet) !important;
-  box-shadow: 0 0 0 3px rgba(139, 92, 246, .22) !important;
+input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]):hover,
+select:hover,
+textarea:hover {
+  border-color: var(--clip-border-hover) !important;
+}
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]):focus,
+select:focus,
+textarea:focus {
   outline: none !important;
+  border-color: var(--clip-violet) !important;
+  box-shadow: 0 0 0 3px rgba(139, 92, 246, .17) !important;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--clip-subtle) !important;
+  opacity: 1;
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--clip-violet);
 }
 
 input:-webkit-autofill,
 input:-webkit-autofill:hover,
 input:-webkit-autofill:focus {
-  -webkit-text-fill-color: #ffffff !important;
+  -webkit-text-fill-color: #f7f8ff !important;
   -webkit-box-shadow: 0 0 0 1000px var(--clip-field) inset !important;
-  caret-color: #ffffff !important;
+  caret-color: #fff;
 }
 
-/* ── Botones ──────────────────────────────────────────────── */
-button {
-  background-color: rgba(139, 92, 246, .08) !important;
-  color: var(--clip-fg) !important;
-  border: 1px solid var(--clip-line) !important;
-  border-radius: 10px !important;
+/* Botones secundarios y selectores de método de pago. */
+button,
+input[type="button"],
+input[type="reset"] {
+  color: var(--clip-text) !important;
+  background: rgba(139, 92, 246, .075) !important;
+  border: 1px solid var(--clip-border) !important;
+  border-radius: var(--clip-radius) !important;
   box-shadow: none !important;
-  transition: border-color .18s ease, background-color .18s ease !important;
+  transition: border-color .18s ease, background-color .18s ease, filter .18s ease;
 }
 
-button:hover {
-  border-color: var(--clip-line-hi) !important;
-  background-color: rgba(139, 92, 246, .16) !important;
+button:hover,
+input[type="button"]:hover,
+input[type="reset"]:hover {
+  color: #fff !important;
+  background: rgba(139, 92, 246, .15) !important;
+  border-color: var(--clip-border-hover) !important;
 }
 
-button[type="submit"], input[type="submit"] {
-  background-image: linear-gradient(100deg, var(--clip-deep), var(--clip-violet) 58%, #7c6cf0) !important;
-  background-color: var(--clip-deep) !important;
-  color: #ffffff !important;
-  border: 0 !important;
+/* Acción principal del checkout. */
+button[type="submit"],
+input[type="submit"] {
+  color: #fff !important;
+  background: linear-gradient(105deg, var(--clip-violet-dark), var(--clip-violet) 58%, #7469ed) !important;
+  border: 1px solid transparent !important;
   border-radius: 999px !important;
+  box-shadow: 0 7px 24px rgba(105, 83, 225, .28) !important;
   font-weight: 700 !important;
-  box-shadow: 0 8px 26px rgba(98, 86, 217, .34) !important;
-  transition: filter .18s ease, box-shadow .18s ease !important;
+  text-shadow: 0 1px 1px rgba(0,0,0,.12);
 }
 
-button[type="submit"]:hover, input[type="submit"]:hover {
-  filter: brightness(1.12) !important;
-  box-shadow: 0 10px 32px rgba(139, 92, 246, .46) !important;
+button[type="submit"]:hover,
+input[type="submit"]:hover {
+  filter: brightness(1.1);
+  box-shadow: 0 9px 28px rgba(139, 92, 246, .4) !important;
 }
 
-button[type="submit"]:disabled {
-  filter: grayscale(.5) brightness(.72) !important;
-  box-shadow: none !important;
-  cursor: not-allowed !important;
+button:disabled,
+input:disabled {
+  cursor: not-allowed;
+  opacity: .58;
 }
 
-[aria-selected="true"], [aria-checked="true"] {
+/* Estados accesibles y selección. */
+:focus-visible {
+  outline: 2px solid var(--clip-cyan) !important;
+  outline-offset: 2px;
+}
+
+::selection {
+  color: #fff;
+  background: rgba(139, 92, 246, .4);
+}
+
+/* Descuentos y estados: sólo elementos semánticos conocidos. */
+[role="alert"],
+[aria-invalid="true"] {
+  color: var(--clip-red) !important;
+}
+
+[aria-selected="true"],
+[aria-checked="true"] {
   border-color: var(--clip-violet) !important;
-  background-color: rgba(139, 92, 246, .14) !important;
-  color: #ffffff !important;
 }
 
-/* ── Semántica ────────────────────────────────────────────── */
-[class*="discount"], [class*="saving"], [class*="badge"],
-[class*="chip"], [class*="tag"] {
-  background-color: rgba(52, 211, 153, .14) !important;
-  color: var(--clip-mint) !important;
-  border: 1px solid rgba(52, 211, 153, .34) !important;
-  border-radius: 999px !important;
+/* Scrollbar discreta. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #514b79 #111326;
 }
 
-[class*="success"], [class*="valid"] { color: var(--clip-mint) !important; }
-[class*="error"], [class*="invalid"], [class*="danger"] { color: var(--clip-rose) !important; }
-[class*="warning"], [class*="sandbox"], [class*="trial"] { color: var(--clip-amber) !important; }
-[class*="info"] { color: var(--clip-cyan) !important; }
+::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
 
-/* ── Scrollbar propio ─────────────────────────────────────── */
-* { scrollbar-width: thin; scrollbar-color: #514b79 #111326; }
-::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-track { background: #111326; border-radius: 999px; }
+::-webkit-scrollbar-track {
+  background: #111326;
+}
+
 ::-webkit-scrollbar-thumb {
-  background: linear-gradient(180deg, #5b5390, #453f6d);
-  border-radius: 999px;
+  background: #514b79;
   border: 2px solid #111326;
+  border-radius: 999px;
 }
-::-webkit-scrollbar-thumb:hover { background: linear-gradient(180deg, #7a6fc0, #5a5290); }
-::-webkit-scrollbar-corner { background: #111326; }
 
-/* ── Detalles ─────────────────────────────────────────────── */
-::selection { background: rgba(139, 92, 246, .38); color: #ffffff; }
-:focus-visible { outline: 2px solid var(--clip-cyan) !important; outline-offset: 2px !important; }
+::-webkit-scrollbar-thumb:hover {
+  background: #7569b5;
+}
 
 @media (prefers-reduced-motion: reduce) {
-  * { transition: none !important; animation: none !important; }
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+  }
 }
