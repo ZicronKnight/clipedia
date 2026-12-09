@@ -9,16 +9,60 @@ type Sub = {
   current_period_end: string | null; scheduled_change_at: string | null; updated_at: string;
 };
 
+type FsEnt = {
+  id: string; fs_license_id: string; fs_plan_id: string | null; fs_pricing_id: string | null;
+  type: string; expiration: string | null; is_canceled: boolean; updated_at: string;
+};
+
 const STATUS_HUE: Record<string, string> = {
-  active: '#34d399', trialing: '#22d3ee', past_due: '#fbbf24', paused: '#fbbf24', canceled: '#94a3b8',
+  active: '#34d399', trialing: '#22d3ee', past_due: '#fbbf24', paused: '#fbbf24',
+  canceled: '#94a3b8', expired: '#94a3b8',
+};
+
+// Textos propios de Freemius: el portal hosted resuelve cancelación, tarjeta y facturas.
+const FS_TEXT: Record<string, {
+  provider: string; manageTitle: string; manageBody: string; manageBtn: string;
+  working: string; portalError: string; expired: string; renewal: string; license: string; maintainNote: string;
+}> = {
+  es: {
+    provider: 'Freemius', manageTitle: 'Facturación y cancelación',
+    manageBody: 'Tu suscripción la gestiona Freemius como comerciante registrado. Desde su portal podés cancelar, cambiar la tarjeta y descargar tus facturas. Si cancelás, mantenés el acceso hasta el final del período pagado.',
+    manageBtn: 'Abrir portal de facturación', working: 'Abriendo…', maintainNote: 'La reactivación de la renovación se hace desde el portal de Freemius.',
+    portalError: 'No se pudo abrir el portal. Escribinos a soporte@clipedia.net.',
+    expired: 'Vencida', renewal: 'Renueva / vence', license: 'Licencia',
+  },
+  en: {
+    provider: 'Freemius', manageTitle: 'Billing and cancellation',
+    manageBody: 'Your subscription is handled by Freemius as merchant of record. From their portal you can cancel, change your card and download invoices. If you cancel, you keep access until the end of the paid period.',
+    manageBtn: 'Open billing portal', working: 'Opening…', maintainNote: 'Reactivation is done from the Freemius portal.',
+    portalError: 'Could not open the portal. Write to soporte@clipedia.net.',
+    expired: 'Expired', renewal: 'Renews / expires', license: 'License',
+  },
+  pt: {
+    provider: 'Freemius', manageTitle: 'Faturamento e cancelamento',
+    manageBody: 'Sua assinatura é gerenciada pela Freemius como merchant of record. No portal você pode cancelar, trocar o cartão e baixar as faturas. Se cancelar, mantém o acesso até o fim do período pago.',
+    manageBtn: 'Abrir portal de faturamento', working: 'Abrindo…', maintainNote: 'A reativação é feita no portal da Freemius.',
+    portalError: 'Não foi possível abrir o portal. Escreva para soporte@clipedia.net.',
+    expired: 'Vencida', renewal: 'Renova / vence', license: 'Licença',
+  },
+  ja: {
+    provider: 'Freemius', manageTitle: '請求とキャンセル',
+    manageBody: 'サブスクリプションはFreemiusがMerchant of Recordとして管理します。ポータルからキャンセル、カード変更、請求書のダウンロードが可能です。キャンセル後も支払い済み期間の終了まで利用できます。',
+    manageBtn: '請求ポータルを開く', working: '開いています…', maintainNote: '再有効化はFreemiusポータルから行います。',
+    portalError: 'ポータルを開けませんでした。soporte@clipedia.net までご連絡ください。',
+    expired: '期限切れ', renewal: '更新 / 期限', license: 'ライセンス',
+  },
 };
 
 export default function BillingContent() {
   const { t, locale } = useI18n();
+  const fsText = FS_TEXT[locale] || FS_TEXT.es;
   const [state, setState] = useState<'loading' | 'anon' | 'nosub' | 'ok'>('loading');
+  const [provider, setProvider] = useState<'paddle' | 'freemius'>('paddle');
   const [sub, setSub] = useState<Sub | null>(null);
+  const [ent, setEnt] = useState<FsEnt | null>(null);
   const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState<null | 'cancel' | 'maintain'>(null);
+  const [busy, setBusy] = useState<null | 'cancel' | 'maintain' | 'portal'>(null);
   const [note, setNote] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
   const load = useCallback(async () => {
@@ -26,14 +70,51 @@ export default function BillingContent() {
     const supabase = createClient();
     const { data: auth } = await supabase.auth.getUser();
     if (!auth.user) { setState('anon'); return; }
-    const { data } = await supabase.from('billing_subscriptions')
-      .select('id,plan,status,price_id,current_period_end,scheduled_change_at,updated_at')
-      .order('updated_at', { ascending: false }).limit(1).maybeSingle();
-    if (!data) { setState('nosub'); return; }
-    setSub(data as Sub); setState('ok');
+
+    const [paddleRes, fsRes] = await Promise.all([
+      supabase.from('billing_subscriptions')
+        .select('id,plan,status,price_id,current_period_end,scheduled_change_at,updated_at')
+        .order('updated_at', { ascending: false }).limit(1).maybeSingle(),
+      supabase.from('fs_entitlements')
+        .select('id,fs_license_id,fs_plan_id,fs_pricing_id,type,expiration,is_canceled,updated_at')
+        .order('updated_at', { ascending: false }).limit(8),
+    ]);
+
+    const p = (paddleRes?.data as Sub) || null;
+    const fsRows = (fsRes?.data as FsEnt[] | null) || [];
+    const nowMs = Date.now();
+    const isActiveRow = (r: FsEnt) => !r.is_canceled && (!r.expiration || Date.parse(r.expiration) > nowMs);
+    // Preferimos una licencia activa; si no hay, la más reciente (cancelada/vencida)
+    // para que el estado de cancelación sea visible en lugar de quedar tapado.
+    const f = fsRows.find(isActiveRow) || fsRows[0] || null;
+    const fActive = !!f && !f.is_canceled && (!f.expiration || new Date(f.expiration).getTime() > Date.now());
+
+    if (fActive) { setEnt(f); setSub(null); setProvider('freemius'); setState('ok'); return; }
+    if (p) { setSub(p); setEnt(null); setProvider('paddle'); setState('ok'); return; }
+    if (f) { setEnt(f); setSub(null); setProvider('freemius'); setState('ok'); return; }
+    setState('nosub');
   }, []);
 
   useEffect(() => { void load(); }, [load]);
+
+  // Al abrir /account preguntamos a Freemius el estado real de la licencia:
+  // cubre el caso en que un webhook (p. ej. license.cancelled) no llegó.
+  useEffect(() => {
+    let dead = false;
+    (async () => {
+      try {
+        const supabase = createClient();
+        const { data } = await supabase.auth.getSession();
+        const token = data.session?.access_token;
+        if (!token) return;
+        const r = await fetch('/api/billing/fs-sync', { method: 'POST', headers: { Authorization: 'Bearer ' + token } });
+        if (r.ok && !dead) await load();
+      } catch {
+        /* sin sync la página sigue mostrando lo que hay en la base */
+      }
+    })();
+    return () => { dead = true; };
+  }, [load]);
 
   const call = async (action: 'cancel' | 'maintain') => {
     if (!sub) return;
@@ -54,12 +135,36 @@ export default function BillingContent() {
     setBusy(null);
   };
 
+  const openPortal = async () => {
+    setBusy('portal'); setNote(null);
+    try {
+      const supabase = createClient();
+      const { data } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) { window.location.href = '/login'; return; }
+      const r = await fetch('/api/billing/portal', { method: 'POST', headers: { Authorization: 'Bearer ' + token } });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j?.url) throw new Error(j?.error || String(r.status));
+      window.location.href = j.url;
+    } catch (e: any) {
+      setNote({ kind: 'err', text: fsText.portalError + ' · ' + String(e?.message || '') });
+    }
+    setBusy(null);
+  };
+
   const fmt = (iso: string | null) => iso
     ? new Date(iso).toLocaleDateString(locale === 'ja' ? 'ja-JP' : locale === 'pt' ? 'pt-BR' : locale === 'en' ? 'en-US' : 'es-UY', { day: 'numeric', month: 'long', year: 'numeric' })
     : '—';
 
   const shell = 'mx-auto max-w-[760px] px-5 py-16 sm:px-7';
   const card = 'rounded-[20px] border border-white/[0.08] bg-[#0a0c18]/75 p-6 sm:p-8';
+
+  const Row = ({ label, value }: { label: string; value: React.ReactNode }) => (
+    <div className="flex items-baseline justify-between gap-4 border-b border-white/[0.06] py-3 last:border-b-0">
+      <span className="text-[11px] uppercase tracking-wider text-slate-500">{label}</span>
+      <span className="text-right text-[13px] font-medium text-slate-200">{value}</span>
+    </div>
+  );
 
   if (state === 'loading') return <div className={shell}><p className="text-[12px] text-slate-500">{t('account.loading')}</p></div>;
 
@@ -70,7 +175,7 @@ export default function BillingContent() {
     </div></div>
   );
 
-  if (state === 'nosub' || !sub) return (
+  if (state === 'nosub') return (
     <div className={shell}>
       <p className="text-[10px] font-semibold uppercase tracking-[.2em] text-violet-300">{t('account.eyebrow')}</p>
       <h1 className="mt-3 text-3xl font-semibold tracking-[-.04em] text-white">{t('account.nosub_title')}</h1>
@@ -81,22 +186,75 @@ export default function BillingContent() {
     </div>
   );
 
-  const hue = STATUS_HUE[sub.status] || '#94a3b8';
-  const scheduled = Boolean(sub.scheduled_change_at);
-
-  const Row = ({ label, value }: { label: string; value: React.ReactNode }) => (
-    <div className="flex items-baseline justify-between gap-4 border-b border-white/[0.06] py-3 last:border-b-0">
-      <span className="text-[11px] uppercase tracking-wider text-slate-500">{label}</span>
-      <span className="text-right text-[13px] font-medium text-slate-200">{value}</span>
-    </div>
+  const legal = (
+    <p className="mt-6 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-500">
+      <Link href="/terms" className="underline-offset-4 hover:text-slate-300 hover:underline">{t('account.legal.terms')}</Link>
+      <Link href="/refunds" className="underline-offset-4 hover:text-slate-300 hover:underline">{t('refunds.eyebrow')}</Link>
+    </p>
   );
 
-  return (
-    <div className={shell}>
+  const head = (
+    <>
       <p className="text-[10px] font-semibold uppercase tracking-[.2em] text-violet-300">{t('account.eyebrow')}</p>
       <h1 className="mt-3 text-3xl font-semibold tracking-[-.04em] text-white sm:text-4xl">{t('account.title')}</h1>
       <p className="mt-3 max-w-xl text-[12px] leading-6 text-slate-400">{t('account.subtitle')}</p>
+    </>
+  );
 
+  /* ── Freemius: el portal hosted gestiona cancelación, tarjeta y facturas ── */
+  if (provider === 'freemius' && ent) {
+    const expired = !!ent.expiration && new Date(ent.expiration).getTime() <= Date.now();
+    const canceledActive = ent.is_canceled && !expired;
+    const status = canceledActive ? 'active' : ent.is_canceled ? 'canceled' : expired ? 'expired' : 'active';
+    const hue = canceledActive ? '#fbbf24' : STATUS_HUE[status] || '#94a3b8';
+    const statusLabel = status === 'expired' ? fsText.expired : t('account.status.' + status);
+    return (
+      <div className={shell}>
+        {head}
+        <div className={card + ' mt-8'}>
+          <Row label={t('account.col_plan')} value="Clipedia Plus" />
+          <Row label={t('account.col_status')} value={
+            <span className="inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-[11px] font-semibold" style={{ background: hue + '1a', color: hue }}>
+              <span className="h-1.5 w-1.5 rounded-full" style={{ background: hue }} />
+              {statusLabel}
+            </span>} />
+          <Row label={fsText.renewal} value={canceledActive ? <span className="text-amber-300">{t('account.scheduled', { date: fmt(ent.expiration) })}</span> : fmt(ent.expiration)} />
+          <Row label={fsText.license} value={<span className="font-mono text-[11px] text-slate-400">{ent.fs_license_id}</span>} />
+          <Row label={t('account.col_started')} value={fmt(ent.updated_at)} />
+        </div>
+
+        <div className="mt-4 rounded-[20px] border border-cyan-400/20 bg-cyan-500/[0.03] p-6 sm:p-8">
+          <h2 className="text-[13px] font-semibold uppercase tracking-[.14em] text-cyan-300">{fsText.manageTitle}</h2>
+          <p className="mt-3 text-[12px] leading-6 text-slate-400">{fsText.manageBody}</p>
+          <button type="button" onClick={() => void openPortal()} disabled={busy !== null}
+            className="mt-5 rounded-full bg-gradient-to-r from-cyan-400 to-violet-500 px-5 py-2.5 text-[12px] font-bold text-[#04101f] transition hover:brightness-110 disabled:opacity-50">
+            {busy === 'portal' ? fsText.working : fsText.manageBtn}
+          </button>
+          {canceledActive && (
+          <>
+            <button type="button" onClick={() => void openPortal()} disabled={busy !== null}
+              className="mt-3 block text-[11px] font-medium text-cyan-300 underline-offset-4 hover:underline disabled:opacity-50">
+              {busy === 'portal' ? fsText.working : t('account.maintain_btn')}
+            </button>
+            <p className="mt-1 text-[10px] text-slate-500">{fsText.maintainNote}</p>
+          </>
+        )}
+        <p className="mt-3 text-[11px] text-slate-500">{fsText.provider} · merchant of record</p>
+          {note && <p className={'mt-4 text-[11.5px] leading-5 ' + (note.kind === 'ok' ? 'text-emerald-300' : 'text-rose-300')}>{note.text}</p>}
+        </div>
+        {legal}
+      </div>
+    );
+  }
+
+  /* ── Paddle: flujo original intacto ── */
+  if (!sub) return null;
+  const hue = STATUS_HUE[sub.status] || '#94a3b8';
+  const scheduled = Boolean(sub.scheduled_change_at);
+
+  return (
+    <div className={shell}>
+      {head}
       <div className={card + ' mt-8'}>
         <Row label={t('account.col_plan')} value={sub.plan ? t('account.plan.' + sub.plan) : 'Clipedia Plus'} />
         <Row label={t('account.col_status')} value={
@@ -142,14 +300,10 @@ export default function BillingContent() {
         )}
 
         {note && (
-          <p className={`mt-4 text-[11.5px] leading-5 ${note.kind === 'ok' ? 'text-emerald-300' : 'text-rose-300'}`}>{note.text}</p>
+          <p className={'mt-4 text-[11.5px] leading-5 ' + (note.kind === 'ok' ? 'text-emerald-300' : 'text-rose-300')}>{note.text}</p>
         )}
       </div>
-
-      <p className="mt-6 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-500">
-        <Link href="/terms" className="underline-offset-4 hover:text-slate-300 hover:underline">{t('account.legal.terms')}</Link>
-        <Link href="/refunds" className="underline-offset-4 hover:text-slate-300 hover:underline">{t('refunds.eyebrow')}</Link>
-      </p>
+      {legal}
     </div>
   );
 }

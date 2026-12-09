@@ -3,6 +3,8 @@ import React, { useCallback, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase';
 import { openPlusCheckout, getPaddleError } from '@/lib/paddle';
+import FreemiusPlusButton from '@/components/FreemiusPlusButton';
+import { freemiusConfigured } from '@/lib/freemius-checkout';
 import { useI18n } from '@/lib/i18n';
 
 const MAIL = 'soporte@clipedia.net';
@@ -14,7 +16,7 @@ const TOKEN = process.env.NEXT_PUBLIC_PADDLE_CLIENT_TOKEN || '';
 
 type Props = { plan: 'mensual' | 'anual'; className?: string; children: React.ReactNode };
 
-export default function PlusCheckoutButton({ plan, className, children }: Props) {
+function PaddlePlusCheckoutButton({ plan, className, children }: Props) {
   const { t } = useI18n();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -77,4 +79,14 @@ export default function PlusCheckoutButton({ plan, className, children }: Props)
       )}
     </>
   );
+}
+
+/**
+ * Punto de entrada único del checkout de Plus.
+ * Con Freemius configurado abre Freemius; si no, sigue el flujo de Paddle intacto.
+ * La firma de props no cambia, así que ningún caller necesita modificarse.
+ */
+export default function PlusCheckoutButton(props: Props) {
+  if (freemiusConfigured) return <FreemiusPlusButton {...props} />;
+  return <PaddlePlusCheckoutButton {...props} />;
 }

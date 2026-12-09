@@ -1,6 +1,10 @@
 'use client';
 import React, { useEffect, useRef, useState } from 'react';
 import { UiIcon } from './uiIcons';
+import { StudioBrandTitle } from './StudioBrandTitle';
+import { CREATOR_TOOL_LOGOS } from '@/lib/creator-tool-logos';
+import { useI18n } from '@/lib/i18n';
+import { toolsDict } from '@/lib/i18n/tools-dict';
 
 export type CommentPlatform = 'instagram' | 'tiktok' | 'twitter' | 'youtube';
 export type CommentVariant =
@@ -474,8 +478,6 @@ export async function renderCommentPng(cfg: CommentConfig, scale = 2): Promise<B
   return new Promise((resolve) => cropped.toBlob((b) => resolve(b), 'image/png'));
 }
 
-const DEFAULT_TEXT = 'Escribí cualquier comentario y mirá cómo queda ';
-
 const PLATFORM_ACTIVE_STYLE: Record<CommentPlatform, string> = {
   instagram: 'border-fuchsia-500/80 bg-gradient-to-r from-fuchsia-500/25 to-purple-500/20 text-fuchsia-200 shadow-sm shadow-fuchsia-500/20',
   tiktok: 'border-cyan-400/80 bg-gradient-to-r from-cyan-500/20 to-rose-500/15 text-cyan-200 shadow-sm shadow-cyan-500/20',
@@ -492,12 +494,14 @@ export function CommentStudioModal({
   onDownload: (blob: Blob, name: string) => void;
   onInsert: (blob: Blob) => void;
 }) {
+  const { locale } = useI18n();
+  const T = toolsDict(locale);
   const [cfg, setCfg] = useState<CommentConfig>({
     variant: 'insta-post',
     theme: 'light',
     displayName: 'Clipedia Studio',
     username: 'clipedia',
-    text: DEFAULT_TEXT,
+    text: T.comment.defaultText,
     timeAgo: '2 h',
     likes: '1,392',
     replies: '5',
@@ -587,11 +591,10 @@ export function CommentStudioModal({
         <div className="border-b border-slate-800/90 bg-slate-950/60 px-3.5 py-2.5 sm:px-5 sm:py-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-slate-700/80 bg-slate-900 text-sm shadow-inner"><UiIcon name="comment" className="inline h-[1.15em] w-[1.15em] shrink-0 align-[-0.18em]" /> 
-              </span>
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center"><img src={CREATOR_TOOL_LOGOS.comment} alt="" aria-hidden="true" draggable={false} className="h-9 w-9 object-contain drop-shadow-[0_2px_8px_rgba(34,211,238,0.28)]" /></span>
               <div>
-                <h2 className="text-sm font-black tracking-wide text-white">Estudio de Comentarios</h2>
-                <p className="text-[11px] text-slate-400">Generador de stickers para redes sociales</p>
+                <h2 className="text-sm font-black tracking-tight sm:text-base"><StudioBrandTitle name="Comment" /></h2>
+                <p className="text-[11px] text-slate-400">{T.comment.sub}</p>
               </div>
             </div>
 
@@ -616,7 +619,7 @@ export function CommentStudioModal({
             <button
               onClick={onCancel}
               className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-800 hover:text-white"
-              title="Cerrar"
+              title={T.comment.close}
             ><UiIcon name="x" className="inline h-[1.15em] w-[1.15em] shrink-0 align-[-0.18em]" /> 
             </button>
           </div>
@@ -658,7 +661,7 @@ export function CommentStudioModal({
                         : 'border border-transparent text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    {VARIANT_LABEL[v]}
+                    {T.comment.variants[v] ?? VARIANT_LABEL[v]}
                   </button>
                 ))}
               </div>
@@ -679,19 +682,17 @@ export function CommentStudioModal({
               {preview ? (
                 <img
                   src={preview}
-                  alt="Vista previa del comentario"
+                  alt={T.comment.previewAlt}
                   className="max-h-[220px] sm:max-h-[310px] max-w-full transition-all"
                 />
               ) : (
-                <p className="text-xs text-slate-500">Renderizando comentario…</p>
+                <p className="text-xs text-slate-500">{T.comment.rendering}</p>
               )}
             </div>
 
             {/* Barra de Apariencia: En móvil sin título y con los botones centrados; en Desktop con título a la izquierda */}
             <div className="flex items-center justify-center sm:justify-between gap-1.5 rounded-xl border border-slate-800/90 bg-slate-900/60 px-2.5 py-2 sm:px-3">
-              <span className="hidden sm:inline text-[10px] font-bold uppercase tracking-wider text-slate-400 shrink-0">
-                Apariencia
-              </span>
+              <span className="hidden sm:inline text-[10px] font-bold uppercase tracking-wider text-slate-400 shrink-0">{T.comment.appearance}</span>
               <div className="flex items-center justify-center gap-1.5 sm:gap-2">
                 <button
                   type="button"
@@ -703,7 +704,7 @@ export function CommentStudioModal({
                   }`}
                 >
                   <UiIcon name={cfg.theme === 'dark' ? 'moon' : 'sun'} className="h-3.5 w-3.5 shrink-0" />
-                  <span>{cfg.theme === 'dark' ? 'Modo Oscuro' : 'Modo Claro'}</span>
+                  <span>{cfg.theme === 'dark' ? T.comment.dark : T.comment.light}</span>
                 </button>
 
                 {isFullComment && (
@@ -717,7 +718,7 @@ export function CommentStudioModal({
                     }`}
                   >
                     <span><UiIcon name="roundedSquare" className="inline h-[1.15em] w-[1.15em] shrink-0 align-[-0.18em]" /> </span>
-                    <span>Redondeado</span>
+                    <span>{T.comment.rounded}</span>
                   </button>
                 )}
 
@@ -731,7 +732,7 @@ export function CommentStudioModal({
                   }`}
                 >
                   <span><UiIcon name="checkerboard" className="inline h-[1.15em] w-[1.15em] shrink-0 align-[-0.18em]" /> </span>
-                  <span>Fondo PNG</span>
+                  <span>{T.comment.pngBg}</span>
                 </button>
               </div>
             </div>
@@ -742,16 +743,15 @@ export function CommentStudioModal({
             {/* 1. TARJETA DE PERFIL DEL AUTOR */}
             <div className="rounded-xl border border-slate-800/90 bg-slate-900/60 p-3 sm:p-3.5">
               <div className="mb-2.5 flex items-center justify-between">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-cyan-400"><UiIcon name="user" className="inline h-[1.15em] w-[1.15em] shrink-0 align-[-0.18em]" /> Perfil del Autor
-                </span>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-cyan-400"><UiIcon name="user" className="inline h-[1.15em] w-[1.15em] shrink-0 align-[-0.18em]" />{T.comment.author}</span>
                 <button
                   type="button"
                   onClick={randomizeIdentity}
                   className="flex items-center gap-1 rounded-lg border border-slate-700/80 bg-slate-800/90 px-2.5 py-1 text-[11px] font-semibold text-slate-200 transition hover:border-fuchsia-400/60 hover:bg-fuchsia-500/15 hover:text-fuchsia-200"
-                  title="Generar usuario y números al azar"
+                  title={T.comment.randomTip}
                 >
                   <span><UiIcon name="shuffle" className="inline h-[1.15em] w-[1.15em] shrink-0 align-[-0.18em]" /> </span>
-                  <span>Al azar</span>
+                  <span>{T.comment.random}</span>
                 </button>
               </div>
 
@@ -773,7 +773,7 @@ export function CommentStudioModal({
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    title="Subir imagen de avatar"
+                    title={T.comment.uploadAvatar}
                     className="group relative flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center overflow-hidden rounded-full border-2 border-slate-700 bg-slate-800 text-slate-300 transition hover:border-cyan-400"
                   >
                     {cfg.avatar ? (
@@ -791,7 +791,7 @@ export function CommentStudioModal({
                     <button
                       type="button"
                       onClick={() => set({ avatar: null })}
-                      title="Quitar foto"
+                      title={T.comment.removePhoto}
                       className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full border border-slate-700 bg-slate-900 text-[10px] text-slate-300 hover:bg-rose-500 hover:text-white"
                     ><UiIcon name="x" className="inline h-[1.15em] w-[1.15em] shrink-0 align-[-0.18em]" /> 
                     </button>
@@ -802,7 +802,7 @@ export function CommentStudioModal({
                 <div className="flex min-w-0 flex-1 flex-col gap-2">
                   {platform === 'twitter' && (
                     <input
-                      placeholder="Nombre visible"
+                      placeholder={T.comment.displayNamePh}
                       className="h-9 w-full rounded-lg border border-slate-800 bg-slate-950/90 px-2.5 text-xs font-semibold text-slate-200 outline-none focus:border-cyan-400"
                       value={cfg.displayName}
                       onChange={(e) => set({ displayName: e.target.value })}
@@ -817,8 +817,7 @@ export function CommentStudioModal({
                           cfg.variant === 'tiktok-reply' ||
                           cfg.variant === 'insta-reels' ||
                           cfg.variant === 'yt-shorts'
-                            ? 'usuario_respondido'
-                            : 'usuario'
+                            ? T.comment.replyUserPh : T.comment.userPh
                         }
                         className="w-full bg-transparent text-xs font-medium text-slate-200 outline-none"
                         value={cfg.username}
@@ -829,7 +828,7 @@ export function CommentStudioModal({
                     <button
                       type="button"
                       onClick={() => set({ verified: !cfg.verified })}
-                      title="Insignia de cuenta verificada"
+                      title={T.comment.verifiedTip}
                       className={`flex h-9 shrink-0 items-center gap-1 rounded-lg border px-2.5 text-[11px] font-bold transition ${
                         cfg.verified
                           ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200'
@@ -837,7 +836,7 @@ export function CommentStudioModal({
                       }`}
                     >
                       <span><UiIcon name="badgeCheck" className="inline h-[1.15em] w-[1.15em] shrink-0 align-[-0.18em]" /> </span>
-                      <span>Verificado</span>
+                      <span>{T.comment.verified}</span>
                     </button>
                   </div>
                 </div>
@@ -847,26 +846,24 @@ export function CommentStudioModal({
             {/* 2. MENSAJE DEL COMENTARIO (Área más alta y cómoda) */}
             <div className="rounded-xl border border-slate-800/90 bg-slate-900/60 p-3 sm:p-3.5">
               <div className="mb-2 flex items-center justify-between">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-fuchsia-400"><UiIcon name="pen" className="inline h-[1.15em] w-[1.15em] shrink-0 align-[-0.18em]" /> Mensaje del Comentario
-                </span>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-fuchsia-400"><UiIcon name="pen" className="inline h-[1.15em] w-[1.15em] shrink-0 align-[-0.18em]" />{T.comment.message}</span>
                 <button
                   type="button"
-                  onClick={() => set({ text: DEFAULT_TEXT })}
+                  onClick={() => set({ text: T.comment.defaultText })}
                   className="text-[11px] font-semibold text-slate-400 transition hover:text-slate-200"
-                  title="Restaurar texto de ejemplo"
-                ><UiIcon name="reset" className="inline h-[1.15em] w-[1.15em] shrink-0 align-[-0.18em]" /> Restaurar
-                </button>
+                  title={T.comment.restoreTip}
+                ><UiIcon name="reset" className="inline h-[1.15em] w-[1.15em] shrink-0 align-[-0.18em]" />{T.comment.restore}</button>
               </div>
 
               <textarea
                 rows={4}
-                placeholder="Escribí el comentario acá..."
+                placeholder={T.comment.textPh}
                 className="min-h-[96px] sm:min-h-[110px] w-full resize-none rounded-lg border border-slate-800 bg-slate-950/90 p-3 text-xs leading-relaxed text-slate-200 outline-none focus:border-fuchsia-400"
                 value={cfg.text}
                 onChange={(e) => set({ text: e.target.value })}
               />
               <div className="mt-1.5 text-right text-[10px] font-medium text-slate-400">
-                {cfg.text.length} caracteres
+                {cfg.text.length} {T.comment.chars}
               </div>
             </div>
 
@@ -874,8 +871,7 @@ export function CommentStudioModal({
             {isFullComment && (
               <div className="rounded-xl border border-slate-800/90 bg-slate-900/60 p-3 sm:p-3.5">
                 <div className="mb-2.5 flex items-center justify-between">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-300"><UiIcon name="chart" className="inline h-[1.15em] w-[1.15em] shrink-0 align-[-0.18em]" /> Métricas e Interacción
-                  </span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-300"><UiIcon name="chart" className="inline h-[1.15em] w-[1.15em] shrink-0 align-[-0.18em]" />{T.comment.metrics}</span>
                   <button
                     type="button"
                     onClick={() => set({ liked: !cfg.liked })}
@@ -886,13 +882,13 @@ export function CommentStudioModal({
                     }`}
                   >
                     <span><UiIcon name="heartFilled" className="inline h-[1.15em] w-[1.15em] shrink-0 align-[-0.18em]" /> </span>
-                    <span>{cfg.liked ? 'Con Like' : 'Dar Like'}</span>
+                    <span>{cfg.liked ? T.comment.liked : T.comment.like}</span>
                   </button>
                 </div>
 
                 <div className="grid grid-cols-3 gap-2">
                   <label className="block">
-                    <span className="mb-1 block text-[10px] font-semibold text-slate-400">Tiempo</span>
+                    <span className="mb-1 block text-[10px] font-semibold text-slate-400">{T.comment.time}</span>
                     <div className="flex h-8 items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950/90 px-2 focus-within:border-cyan-400">
                       <span className="text-[11px] text-slate-400"><UiIcon name="clock" className="inline h-[1.15em] w-[1.15em] shrink-0 align-[-0.18em]" /> </span>
                       <input
@@ -904,7 +900,7 @@ export function CommentStudioModal({
                   </label>
 
                   <label className="block">
-                    <span className="mb-1 block text-[10px] font-semibold text-slate-400">Likes</span>
+                    <span className="mb-1 block text-[10px] font-semibold text-slate-400">{T.comment.likes}</span>
                     <div className="flex h-8 items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950/90 px-2 focus-within:border-cyan-400">
                       <span className="text-[11px] text-slate-400"><UiIcon name="heart" className="inline h-[1.15em] w-[1.15em] shrink-0 align-[-0.18em]" /> </span>
                       <input
@@ -916,7 +912,7 @@ export function CommentStudioModal({
                   </label>
 
                   <label className="block">
-                    <span className="mb-1 block text-[10px] font-semibold text-slate-400">Respuestas</span>
+                    <span className="mb-1 block text-[10px] font-semibold text-slate-400">{T.comment.replies}</span>
                     <div className="flex h-8 items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950/90 px-2 focus-within:border-cyan-400">
                       <span className="text-[11px] text-slate-400"><UiIcon name="comment" className="inline h-[1.15em] w-[1.15em] shrink-0 align-[-0.18em]" /> </span>
                       <input
@@ -930,7 +926,7 @@ export function CommentStudioModal({
                   {platform === 'twitter' && (
                     <>
                       <label className="block">
-                        <span className="mb-1 block text-[10px] font-semibold text-slate-400">Retweets</span>
+                        <span className="mb-1 block text-[10px] font-semibold text-slate-400">{T.comment.retweets}</span>
                         <div className="flex h-8 items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950/90 px-2 focus-within:border-cyan-400">
                           <span className="text-[11px] text-slate-400"><UiIcon name="repeat" className="inline h-[1.15em] w-[1.15em] shrink-0 align-[-0.18em]" /> </span>
                           <input
@@ -942,7 +938,7 @@ export function CommentStudioModal({
                       </label>
 
                       <label className="col-span-2 block">
-                        <span className="mb-1 block text-[10px] font-semibold text-slate-400">Visualizaciones</span>
+                        <span className="mb-1 block text-[10px] font-semibold text-slate-400">{T.comment.views}</span>
                         <div className="flex h-8 items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950/90 px-2 focus-within:border-cyan-400">
                           <span className="text-[11px] text-slate-400"><UiIcon name="chart" className="inline h-[1.15em] w-[1.15em] shrink-0 align-[-0.18em]" /> </span>
                           <input
@@ -966,9 +962,7 @@ export function CommentStudioModal({
             <button
               onClick={onCancel}
               className="flex items-center justify-center rounded-xl border border-slate-800 bg-slate-900 px-3 py-2.5 text-xs font-bold text-slate-300 transition hover:border-slate-600 hover:text-white sm:px-4"
-            >
-              Cancelar
-            </button>
+            >{T.comment.cancel}</button>
 
             <button
               onClick={handleCopyClipboard}
@@ -976,7 +970,7 @@ export function CommentStudioModal({
               className="flex items-center justify-center gap-1 rounded-xl border border-slate-700 bg-slate-900 px-2.5 py-2.5 text-xs font-bold text-slate-200 transition hover:border-slate-500 disabled:opacity-50 sm:px-4"
             >
               <UiIcon name={copied ? 'check' : 'copy'} className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">{copied ? 'Copiado' : 'Copiar PNG'}</span>
+              <span className="truncate">{copied ? T.comment.copied : T.comment.copyPng}</span>
             </button>
 
             <button
@@ -987,7 +981,7 @@ export function CommentStudioModal({
               className="flex items-center justify-center gap-1 rounded-xl border border-cyan-400/50 bg-cyan-500/10 px-2.5 py-2.5 text-xs font-black text-cyan-200 transition hover:bg-cyan-500/20 disabled:opacity-50 sm:px-4"
             >
               <span><UiIcon name="download" className="inline h-[1.15em] w-[1.15em] shrink-0 align-[-0.18em]" /> </span>
-              <span className="truncate">Descargar PNG</span>
+              <span className="truncate">{T.comment.downloadPng}</span>
             </button>
           </div>
 
@@ -997,7 +991,7 @@ export function CommentStudioModal({
             className="flex w-full sm:w-auto sm:ml-auto items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-fuchsia-500 to-violet-500 px-5 py-3 sm:py-2.5 text-xs font-black text-white shadow-lg shadow-fuchsia-500/25 transition hover:scale-[1.01] active:scale-95 disabled:opacity-50"
           >
             <span><UiIcon name="plus" className="inline h-[1.15em] w-[1.15em] shrink-0 align-[-0.18em]" /> </span>
-            <span>Agregar a la timeline</span>
+            <span>{T.comment.insert}</span>
           </button>
         </div>
       </div>

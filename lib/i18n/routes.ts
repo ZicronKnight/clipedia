@@ -68,7 +68,7 @@ export const SEO: Record<Locale, Record<PageKey, Seo>> = {
     },
     plus: {
       title: 'Clipedia Plus — Precios: USD 4.99/mes o USD 39.99/año',
-      description: 'Descargas y exports ilimitados en 1080p y 4K, Subtitle Studio Plus y formatos pro. El 720p sigue gratis e ilimitado, sin marca de agua.',
+      description: 'Descargas y exports ilimitados en 1080p y 4K, Subtitle Studio y formatos pro. El 720p sigue gratis e ilimitado, sin marca de agua.',
       keywords: ['clipedia plus', 'clipedia precios', 'clips 4k ilimitados', 'editor de video precios'],
     },
     studio: {
@@ -90,7 +90,7 @@ export const SEO: Record<Locale, Record<PageKey, Seo>> = {
     },
     plus: {
       title: 'Clipedia Plus — Pricing: USD 4.99/month or USD 39.99/year',
-      description: 'Unlimited 1080p and 4K downloads and exports, Subtitle Studio Plus and pro formats. 720p stays free and unlimited, with no watermark.',
+      description: 'Unlimited 1080p and 4K downloads and exports, Subtitle Studio and pro formats. 720p stays free and unlimited, with no watermark.',
       keywords: ['clipedia plus', 'clipedia pricing', 'unlimited 4k clips', 'video editor pricing'],
     },
     studio: {
@@ -112,7 +112,7 @@ export const SEO: Record<Locale, Record<PageKey, Seo>> = {
     },
     plus: {
       title: 'Clipedia Plus — Preços: USD 4.99/mês ou USD 39.99/ano',
-      description: 'Downloads e exports ilimitados em 1080p e 4K, Subtitle Studio Plus e formatos pro. O 720p continua grátis e ilimitado, sem marca d’água.',
+      description: 'Downloads e exports ilimitados em 1080p e 4K, Subtitle Studio e formatos pro. O 720p continua grátis e ilimitado, sem marca d’água.',
       keywords: ['clipedia plus', 'clipedia preços', 'clipes 4k ilimitados', 'editor de vídeo preços'],
     },
     studio: {
@@ -134,7 +134,7 @@ export const SEO: Record<Locale, Record<PageKey, Seo>> = {
     },
     plus: {
       title: 'Clipedia Plus — 料金：月額 USD 4.99 / 年額 USD 39.99',
-      description: '1080p と 4K のダウンロード・書き出しが無制限、Subtitle Studio Plus とプロ向け形式。720p は無料・無制限・水印なしのままです。',
+      description: '1080p と 4K のダウンロード・書き出しが無制限、Subtitle Studio とプロ向け形式。720p は無料・無制限・水印なしのままです。',
       keywords: ['Clipedia Plus', 'Clipedia 料金', '4K 素材 無制限', '動画編集 料金'],
     },
     studio: {

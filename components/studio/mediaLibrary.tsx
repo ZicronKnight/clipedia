@@ -2,6 +2,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { SfxDef, EMPTY_SFX, useSfxLibrary, SfxWaveform, playSfxFile, renderSfxFile, sfxDuration } from './sfxLibrary';
+import { StudioBrandTitle } from './StudioBrandTitle';
+import { CREATOR_TOOL_LOGOS } from '@/lib/creator-tool-logos';
+import { useI18n } from '@/lib/i18n';
+import { toolsDict } from '@/lib/i18n/tools-dict';
 
 const FPS = 25;
 const HD_SCALE = 2.5; // Exporta los spritesheets a 2.5x para nitidez total en 1080p/4K
@@ -1098,6 +1102,8 @@ function EmojiTextInput({
   placeholder?: string;
   maxLength?: number;
 }) {
+  const { locale } = useI18n();
+  const T = toolsDict(locale);
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -1153,8 +1159,8 @@ function EmojiTextInput({
         <button
           type="button"
           onClick={() => setOpen((o) => !o)}
-          title="Agregar emoticon"
-          aria-label="Agregar emoticon"
+          title={T.media.emojiAdd}
+          aria-label={T.media.emojiAdd}
           className={cx(
             'absolute right-1.5 flex h-6 w-6 items-center justify-center rounded-lg text-[14px] transition active:scale-95',
             open ? 'bg-cyan-500/25 ring-1 ring-cyan-400' : 'hover:bg-white/10'
@@ -1167,7 +1173,7 @@ function EmojiTextInput({
       {open && (
         <div className="absolute right-0 top-[58px] z-30 w-64 rounded-xl border border-cyan-400/50 bg-[#081529] p-2 shadow-2xl shadow-black/95">
           <div className="mb-1.5 flex items-center justify-between px-1">
-            <span className="text-[9px] font-black uppercase tracking-wider text-cyan-300">Emoticones</span>
+            <span className="text-[9px] font-black uppercase tracking-wider text-cyan-300">{T.media.emojis}</span>
             <button
               type="button"
               onClick={() => setOpen(false)}
@@ -1300,6 +1306,10 @@ export function MediaLibraryModal({
   refW: number;
   refH: number;
 }) {
+  const { locale } = useI18n();
+  const T = toolsDict(locale);
+  const SN = (s: { id: string; name: string }) => T.media.stickers[s.id]?.n ?? s.name;
+  const SD = (s: { id: string }) => T.media.stickers[s.id] ?? {};
   const [tab, setTab] = useState<'sfx' | 'sticker'>('sticker');
   const [query, setQuery] = useState('');
   const [sortBy, setSortBy] = useState<SortMode>('default');
@@ -1377,8 +1387,8 @@ useEffect(() => { setSfxLimit(60); }, [catS, query, sortBy, tab]);
   );
 
   useEffect(() => {
-    setCustomText(stk.defaultText ?? '');
-    setCustomText2(stk.defaultText2 ?? '');
+    setCustomText(SD(stk).t1 ?? '');
+    setCustomText2(SD(stk).t2 ?? '');
   }, [stk]);
 
   // Contadores de categorías
@@ -1565,7 +1575,7 @@ onSfx({ blob, name: sfx.name, duration, volume: vol, fadeIn: Math.min(fadeIn, fa
       if (blob) {
         onSticker({
           blob,
-          name: customText.trim() ? `${stk.name} (${customText.trim()})` : stk.name,
+          name: customText.trim() ? `${SN(stk)} (${customText.trim()})` : SN(stk),
           frames,
           fps: FPS,
           fw: Math.round(stk.fw * HD_SCALE),
@@ -1613,8 +1623,8 @@ const p = sfxLib[Math.floor(Math.random() * sfxLib.length)];
     setFadeOut(tab === 'sfx' ? DEFAULT_SFX_FADE_OUT : DEFAULT_FADE_OUT);
     setPosId('mc');
     setAccent(ACCENTS[0]);
-    setCustomText(stk.defaultText ?? '');
-    setCustomText2(stk.defaultText2 ?? '');
+    setCustomText(SD(stk).t1 ?? '');
+    setCustomText2(SD(stk).t2 ?? '');
     setProg(0);
     setIsPlaying(true);
   };
@@ -1680,18 +1690,10 @@ return q ? all.filter((c) => c.toLowerCase().includes(q)) : all;
         ==================================================================== */}
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#192f4f] bg-gradient-to-r from-[#091529] via-[#0e1630] to-[#17102e] px-3.5 py-2.5 sm:flex-nowrap sm:px-5 sm:py-3">
           <div className="flex min-w-0 items-center gap-3">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-400 via-sky-400 to-fuchsia-500 text-[#050c1a] shadow-lg shadow-cyan-500/25">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" className="h-5 w-5">
-                <path d="M4 5h7v7H4zM13 5h7v7h-7zM4 14h7v5H4zM13 14h7v5h-7z" />
-              </svg>
-            </span>
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center"><img src={CREATOR_TOOL_LOGOS.media} alt="" aria-hidden="true" draggable={false} className="h-10 w-10 object-contain drop-shadow-[0_2px_8px_rgba(34,211,238,0.28)]" /></span>
             <div className="min-w-0 leading-none">
-              <h2 className="truncate text-[16px] font-black tracking-tight text-white sm:text-[18px]">
-                Generador de <span className="bg-gradient-to-r from-cyan-300 via-violet-300 to-fuchsia-400 bg-clip-text text-transparent">Medios</span>
-              </h2>
-              <p className="mt-1 truncate text-[8px] font-bold uppercase tracking-[0.18em] text-slate-400 sm:text-[9px]">
-                Stickers TikTok & sfxLib HD · 100% local
-              </p>
+              <h2 className="truncate text-[16px] font-black tracking-tight sm:text-[18px]"><StudioBrandTitle name="Media" /></h2>
+              <p className="mt-1 truncate text-[8px] font-bold uppercase tracking-[0.18em] text-slate-400 sm:text-[9px]">{T.media.tagline}</p>
             </div>
           </div>
 
@@ -1705,16 +1707,16 @@ return q ? all.filter((c) => c.toLowerCase().includes(q)) : all;
                   ? 'border-rose-400/70 bg-rose-500/20 text-rose-200'
                   : 'border-[#254269] bg-[#0a172b] text-slate-200 hover:border-cyan-400/60'
               )}
-              title="Silenciar previsualización de audio"
+              title={T.media.muteTip}
             >
               <span>{muted ? '🔇' : '🔊'}</span>
-              <span className="hidden md:inline">{muted ? 'Silenciado' : 'Audio'}</span>
+              <span className="hidden md:inline">{muted ? T.media.muted : T.media.audio}</span>
             </button>
 
             <button
               onClick={onClose}
               className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#254269] bg-[#0a172b] text-[13px] font-black text-slate-300 transition hover:border-slate-400 hover:text-white active:scale-95"
-              aria-label="Cerrar"
+              aria-label={T.media.close}
             >
               ✕
             </button>
@@ -1724,8 +1726,8 @@ return q ? all.filter((c) => c.toLowerCase().includes(q)) : all;
           <div className="order-3 grid w-full grid-cols-2 rounded-xl border border-[#26436b] bg-[#081326] p-1 sm:order-2 sm:flex sm:w-auto">
             {(
               [
-                ['sticker', '✨ Stickers'],
-                ['sfx', '🔊 Sonidos'],
+                ['sticker', T.media.tabStickers],
+                ['sfx', T.media.tabSfx],
               ] as const
             ).map(([t, label]) => (
               <button
@@ -1759,7 +1761,7 @@ return q ? all.filter((c) => c.toLowerCase().includes(q)) : all;
           <aside className="hidden min-h-0 flex-col overflow-hidden rounded-2xl border border-[#192f4f] bg-[#071122] p-3 lg:flex">
          <div className="shrink-0">
            <div className="mb-2 flex items-baseline justify-between gap-2 px-2">
-             <p className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-400">Categorías</p>
+             <p className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-400">{T.media.categories}</p>
              <span className="shrink-0 font-mono text-[9px] font-bold text-cyan-400/70">{baseCats.length}</span>
            </div>
            <div className="relative mb-2">
@@ -1767,12 +1769,12 @@ return q ? all.filter((c) => c.toLowerCase().includes(q)) : all;
                type="text"
                value={catQuery}
                onChange={(e) => setCatQuery(e.target.value)}
-               placeholder="Filtrar categoría…"
+               placeholder={T.media.filterCat}
                className="h-8 w-full rounded-lg border border-[#223f63] bg-[#091527] pl-8 pr-7 text-[11px] text-slate-100 placeholder-slate-500 outline-none transition focus:border-cyan-400"
              />
              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-slate-500" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
              {catQuery && (
-               <button type="button" onClick={() => setCatQuery('')} className="absolute right-2 top-1.5 rounded px-1 text-[11px] font-bold text-slate-400 transition hover:text-white" title="Limpiar filtro">✕</button>
+               <button type="button" onClick={() => setCatQuery('')} className="absolute right-2 top-1.5 rounded px-1 text-[11px] font-bold text-slate-400 transition hover:text-white" title={T.media.clearFilter}>✕</button>
              )}
            </div>
          </div>
@@ -1784,7 +1786,7 @@ return q ? all.filter((c) => c.toLowerCase().includes(q)) : all;
                  <button
                    key={cat}
                    onClick={() => setActiveCat(cat)}
-                   title={cat + ' · ' + (catCounts[cat] ?? 0) + ' elementos'}
+                   title={(T.media.cats[cat] ?? cat) + ' · ' + (catCounts[cat] ?? 0) + ' ' + T.media.items}
                    className={cx(
                      'flex w-full items-center justify-between gap-1.5 rounded-xl border px-2 py-1.5 text-left text-[11.5px] font-bold transition',
                      active
@@ -1794,7 +1796,7 @@ return q ? all.filter((c) => c.toLowerCase().includes(q)) : all;
                  >
                    <span className="flex min-w-0 items-center gap-2">
                      {renderCatBadgeIcon(cat, active)}
-                     <span className="truncate">{cat}</span>
+                     <span className="truncate">{T.media.cats[cat] ?? cat}</span>
                    </span>
                    <span className={cx('shrink-0 font-mono text-[10px]', active ? 'text-cyan-300' : 'text-slate-500')}>
                      {catCounts[cat] ?? 0}
@@ -1803,7 +1805,7 @@ return q ? all.filter((c) => c.toLowerCase().includes(q)) : all;
                );
              })}
              {catFilteredList.length === 0 && (
-               <p className="px-2 py-5 text-center text-[11px] leading-relaxed text-slate-500">Ninguna categoría coincide con "{catQuery}".</p>
+               <p className="px-2 py-5 text-center text-[11px] leading-relaxed text-slate-500">{T.media.noCatMatch} "{catQuery}".</p>
              )}
            </nav>
            <div className="my-2.5 border-t border-[#162a47]" />
@@ -1814,7 +1816,7 @@ return q ? all.filter((c) => c.toLowerCase().includes(q)) : all;
                  <button
                    key={special}
                    onClick={() => setActiveCat(special)}
-                   title={special}
+                   title={T.media.cats[special] ?? special}
                    className={cx(
                      'flex w-full items-center justify-between gap-1.5 rounded-xl border px-2 py-1.5 text-left text-[11.5px] font-bold transition',
                      active
@@ -1824,7 +1826,7 @@ return q ? all.filter((c) => c.toLowerCase().includes(q)) : all;
                  >
                    <span className="flex min-w-0 items-center gap-2">
                      {renderCatBadgeIcon(special, active)}
-                     <span className="truncate">{special}</span>
+                     <span className="truncate">{T.media.cats[special] ?? special}</span>
                    </span>
                    <span className={cx('shrink-0 font-mono text-[10px]', active ? 'text-cyan-300' : 'text-slate-500')}>
                      {catCounts[special] ?? 0}
@@ -1838,11 +1840,9 @@ return q ? all.filter((c) => c.toLowerCase().includes(q)) : all;
             <div className="mt-2 shrink-0 rounded-xl border border-violet-500/30 bg-gradient-to-br from-[#121633] to-[#0a1326] p-3">
               <div className="flex items-center gap-1.5 text-[11px] font-black text-fuchsia-300">
                 <span>⚡</span>
-                <span>TUS ARCHIVOS, LOCAL</span>
+                <span>{T.media.localTitle}</span>
               </div>
-              <p className="mt-1 text-[10px] leading-relaxed text-slate-400">
-                Stickers generados en tu navegador. Tus archivos nunca salen de esta pestaña.
-              </p>
+              <p className="mt-1 text-[10px] leading-relaxed text-slate-400">{T.media.localBody}</p>
             </div>
           </aside>
 
@@ -1855,7 +1855,7 @@ return q ? all.filter((c) => c.toLowerCase().includes(q)) : all;
          <div className="sticky top-0 z-30 order-1 -mx-3 bg-[#050b18]/95 px-3 pb-3 pt-3 backdrop-blur-md lg:static lg:z-auto lg:order-none lg:mx-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
          <div className="rounded-2xl border border-[#192f4f] bg-[#071224] p-2.5 lg:p-3">
               <div className="mb-2 hidden w-full items-center justify-between lg:flex">
-                <span className="text-[10px] font-black uppercase tracking-[0.16em] text-cyan-300">Vista Previa</span>
+                <span className="text-[10px] font-black uppercase tracking-[0.16em] text-cyan-300">{T.media.preview}</span>
                 <div className="flex items-center gap-2">
                   <span className="rounded-md bg-[#0e203b] px-2 py-0.5 font-mono text-[9px] font-bold text-cyan-300">
                     {tab === 'sfx'
@@ -1866,7 +1866,7 @@ return q ? all.filter((c) => c.toLowerCase().includes(q)) : all;
                     <button
                       type="button"
                       onClick={() => setExpandedPrev((e) => !e)}
-                      title={expandedPrev ? 'Reducir vista previa' : 'Ampliar vista previa'}
+                      title={expandedPrev ? T.media.collapse : T.media.expand}
                       className="flex h-6 w-6 items-center justify-center rounded-md border border-[#244269] bg-[#0b1930] text-[11px] text-slate-300 transition hover:border-cyan-400 hover:text-white"
                     >
                       {expandedPrev ? '🗗' : '⛶'}
@@ -1890,8 +1890,8 @@ return q ? all.filter((c) => c.toLowerCase().includes(q)) : all;
                  <button
                    type="button"
                    onClick={() => setExpandedPrev((e) => !e)}
-                   title={expandedPrev ? 'Reducir vista previa' : 'Ampliar vista previa'}
-                   aria-label="Ampliar o reducir vista previa"
+                   title={expandedPrev ? T.media.collapse : T.media.expand}
+                   aria-label={expandedPrev ? T.media.collapse : T.media.expand}
                    className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-md border border-[#244269] bg-[#0b1930]/90 text-[11px] text-slate-300 transition hover:border-cyan-400 hover:text-white active:scale-90"
                  >
                    {expandedPrev ? '🗗' : '⛶'}
@@ -1902,8 +1902,8 @@ return q ? all.filter((c) => c.toLowerCase().includes(q)) : all;
                    type="button"
                    onClick={handleTogglePlay}
                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-cyan-400/50 bg-cyan-500/15 text-cyan-200 transition hover:border-cyan-300 hover:bg-cyan-500/30 active:scale-90"
-                   title={isPlaying ? 'Pausar' : 'Reproducir'}
-                   aria-label={isPlaying ? 'Pausar' : 'Reproducir'}
+                   title={isPlaying ? T.media.pause : T.media.play}
+                   aria-label={isPlaying ? T.media.pause : T.media.play}
                  >
                    {isPlaying ? (
                      <svg viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4"><path d="M6 5h4v14H6zm8 0h4v14h-4z" /></svg>
@@ -1919,7 +1919,7 @@ return q ? all.filter((c) => c.toLowerCase().includes(q)) : all;
                    value={prog}
                    onChange={(e) => { setIsPlaying(false); setProg(+e.target.value); }}
                    className="sfxlib-range min-w-0 flex-1"
-                   aria-label="Progreso de animación"
+                   aria-label={T.media.progress}
                  />
                  <span className="shrink-0 font-mono text-[10px] tabular-nums text-slate-400">
                    {(prog * dur).toFixed(1)}s / {dur.toFixed(1)}s
@@ -1928,13 +1928,13 @@ return q ? all.filter((c) => c.toLowerCase().includes(q)) : all;
                    type="button"
                    onClick={() => setLoop((l) => !l)}
                    className="flex shrink-0 items-center gap-1.5 text-[11px] font-bold"
-                   title={effectiveLoop ? 'Bucle activado' : 'Reproducir una sola vez'}
-                   aria-label="Alternar bucle"
+                   title={effectiveLoop ? T.media.loopOn : T.media.loopOnce}
+                   aria-label={T.media.loopToggle}
                  >
                    <span className={cx('relative inline-flex h-4 w-7 items-center rounded-full transition-colors', effectiveLoop ? 'bg-cyan-400' : 'bg-slate-700')}>
                      <span className={cx('inline-block h-3 w-3 transform rounded-full bg-[#050d1a] transition-transform', effectiveLoop ? 'translate-x-3.5' : 'translate-x-0.5')} />
                    </span>
-                   <span className={cx('hidden min-[380px]:inline', effectiveLoop ? 'text-cyan-300' : 'text-slate-400')}>Bucle</span>
+                   <span className={cx('hidden min-[380px]:inline', effectiveLoop ? 'text-cyan-300' : 'text-slate-400')}>{T.media.loop}</span>
                  </button>
                </div>
              </div>
@@ -1943,7 +1943,7 @@ return q ? all.filter((c) => c.toLowerCase().includes(q)) : all;
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[14px] font-black text-white">{sfx.name}</p>
                     <p className="mt-0.5 font-mono text-[10px] text-slate-400">
-                      {sfx.cat} · {sfxDuration(sfx).toFixed(2)}s · Tono {tune > 0 ? `+${tune}` : tune} st
+                      {T.media.cats[sfx.cat] ?? sfx.cat} · {sfxDuration(sfx).toFixed(2)}s · {T.media.pitch} {tune > 0 ? `+${tune}` : tune} st
                     </p>
                     <div className="mt-2.5">
                       <SfxWaveform def={sfx} active={true} playing={playingAudioId === sfx.id} barsCount={34} tall={true} />
@@ -1952,7 +1952,7 @@ return q ? all.filter((c) => c.toLowerCase().includes(q)) : all;
                   <button
                     onClick={() => void previewAudio(sfx)}
                     className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-cyan-400/50 bg-cyan-500/20 text-cyan-200 transition hover:bg-cyan-500/30 active:scale-95"
-                    title="Escuchar sonido"
+                    title={T.media.listenSfx}
                   >
                     {playingAudioId === sfx.id ? (
                       <svg viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4"><rect x="6" y="6" width="12" height="12" rx="2" /></svg>
@@ -1971,7 +1971,7 @@ return q ? all.filter((c) => c.toLowerCase().includes(q)) : all;
             <div className="order-2 rounded-2xl border border-[#192f4f] bg-[#071224] p-3 lg:order-none">
               <div className="mb-2.5 flex items-center justify-between">
                 <span className="text-[10px] font-black uppercase tracking-[0.16em] text-cyan-300">
-                  {tab === 'sfx' ? 'Estudio de Audio' : 'Personalizar Sticker'}
+                  {tab === 'sfx' ? T.media.audioStudio : T.media.customizeSticker}
                 </span>
                 <button
                   type="button"
@@ -1979,7 +1979,7 @@ return q ? all.filter((c) => c.toLowerCase().includes(q)) : all;
                   className="flex items-center gap-1 rounded-lg border border-[#244269] bg-[#0b1930] px-2 py-1 text-[10px] font-bold text-slate-300 transition hover:border-cyan-400 hover:text-white active:scale-95"
                 >
                   <span>↺</span>
-                  <span>Restablecer</span>
+                  <span>{T.media.reset}</span>
                 </button>
               </div>
 
@@ -1987,14 +1987,12 @@ return q ? all.filter((c) => c.toLowerCase().includes(q)) : all;
                 {tab === 'sfx' ? (
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <label className="block">
-                      <span className="mb-1 flex justify-between text-[9px] font-bold uppercase tracking-wider text-slate-400">
-                        Volumen<span className="font-mono text-cyan-300">{Math.round(vol * 100)}%</span>
+                      <span className="mb-1 flex justify-between text-[9px] font-bold uppercase tracking-wider text-slate-400">{T.media.volume}<span className="font-mono text-cyan-300">{Math.round(vol * 100)}%</span>
                       </span>
                       <input type="range" min={0} max={1.5} step={0.01} value={vol} onChange={(e) => setVol(+e.target.value)} className={sl} />
                     </label>
                     <label className="block">
-                      <span className="mb-1 flex justify-between text-[9px] font-bold uppercase tracking-wider text-slate-400">
-                        Tono<span className="font-mono text-cyan-300">{tune > 0 ? '+' : ''}{tune} st</span>
+                      <span className="mb-1 flex justify-between text-[9px] font-bold uppercase tracking-wider text-slate-400">{T.media.pitch}<span className="font-mono text-cyan-300">{tune > 0 ? '+' : ''}{tune} st</span>
                       </span>
                       <input type="range" min={-12} max={12} step={1} value={tune} onChange={(e) => setTune(+e.target.value)} className={sl} />
                     </label>
@@ -2005,18 +2003,18 @@ return q ? all.filter((c) => c.toLowerCase().includes(q)) : all;
                     {stk.defaultText !== undefined && (
                       <div className={cx('grid gap-2', stk.defaultText2 !== undefined ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1')}>
                         <EmojiTextInput
-                          label={stk.textLabel1 || 'Texto del sticker'}
+                          label={SD(stk).l1 || T.media.stickerText}
                           value={customText}
-                          onChange={setCustomText}
-                          placeholder={stk.defaultText}
+                       onChange={setCustomText}
+                       placeholder={SD(stk).t1}
                           maxLength={24}
                         />
                         {stk.defaultText2 !== undefined && (
                           <EmojiTextInput
-                            label={stk.textLabel2 || 'Segundo texto'}
+                            label={SD(stk).l2 || T.media.secondText}
                             value={customText2}
-                            onChange={setCustomText2}
-                            placeholder={stk.defaultText2}
+                         onChange={setCustomText2}
+                         placeholder={SD(stk).t2}
                             maxLength={24}
                           />
                         )}
@@ -2025,7 +2023,7 @@ return q ? all.filter((c) => c.toLowerCase().includes(q)) : all;
 
                     {/* Color principal */}
                     <div>
-                      <span className="mb-1.5 block text-[9px] font-bold uppercase tracking-wider text-slate-400">Color principal</span>
+                      <span className="mb-1.5 block text-[9px] font-bold uppercase tracking-wider text-slate-400">{T.media.mainColor}</span>
                       <div className="flex flex-wrap items-center gap-2">
                         {ACCENTS.map((a) => (
                           <button
@@ -2043,7 +2041,7 @@ return q ? all.filter((c) => c.toLowerCase().includes(q)) : all;
                         <button
                           type="button"
                           onClick={() => colorInputRef.current?.click()}
-                          title="Color personalizado"
+                          title={T.media.customColor}
                           className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#2a4d78] bg-[#0b1a30] text-[12px] text-slate-300 transition hover:border-cyan-400 hover:text-white"
                         >
                           🖋
@@ -2061,15 +2059,13 @@ return q ? all.filter((c) => c.toLowerCase().includes(q)) : all;
                     {/* Tamaño en pantalla + Duración en 2 columnas */}
                     <div className="grid grid-cols-2 gap-3">
                       <label className="block">
-                        <span className="mb-1 flex justify-between text-[9px] font-bold uppercase tracking-wider text-slate-400">
-                          Tamaño<span className="font-mono text-cyan-300">{size}%</span>
+                        <span className="mb-1 flex justify-between text-[9px] font-bold uppercase tracking-wider text-slate-400">{T.media.size}<span className="font-mono text-cyan-300">{size}%</span>
                         </span>
                         <input type="range" min={10} max={90} step={1} value={size} onChange={(e) => setSize(+e.target.value)} className={sl} />
                       </label>
 
                       <label className="block">
-                        <span className="mb-1 flex justify-between text-[9px] font-bold uppercase tracking-wider text-slate-400">
-                          Duración<span className="font-mono text-cyan-300">{dur.toFixed(1)}s · {frames}f</span>
+                        <span className="mb-1 flex justify-between text-[9px] font-bold uppercase tracking-wider text-slate-400">{T.media.duration}<span className="font-mono text-cyan-300">{dur.toFixed(1)}s · {frames}f</span>
                         </span>
                         <input type="range" min={0.5} max={5} step={0.1} value={dur} onChange={(e) => setDur(+e.target.value)} className={sl} />
                       </label>
@@ -2080,14 +2076,14 @@ return q ? all.filter((c) => c.toLowerCase().includes(q)) : all;
                       <div className="flex items-center gap-2.5">
                         <div
                           className="grid h-[74px] w-[74px] shrink-0 grid-cols-3 grid-rows-3 place-items-center gap-1 rounded-xl border border-[#294a73] bg-[#060f1f] p-1.5"
-                          aria-label="Posición inicial"
+                          aria-label={T.media.posGrid}
                         >
                           {POS_POINTS.map((pt) => (
                             <button
                               key={pt.id}
                               type="button"
                               onClick={() => setPosId(pt.id)}
-                              title={pt.label}
+                              title={T.media.pos[pt.id] ?? pt.label}
                               className={cx(
                                 'h-3 w-3 rounded-full transition-all',
                                 posId === pt.id
@@ -2098,28 +2094,26 @@ return q ? all.filter((c) => c.toLowerCase().includes(q)) : all;
                           ))}
                         </div>
                         <div className="leading-tight">
-                          <span className="block text-[9px] font-bold uppercase tracking-wider text-slate-400">Posición</span>
+                          <span className="block text-[9px] font-bold uppercase tracking-wider text-slate-400">{T.media.position}</span>
                           <span className="mt-0.5 block text-[12px] font-black text-fuchsia-300">{xy.label}</span>
                           <button
                             type="button"
                             onClick={() => setLoop((l) => !l)}
                             className="mt-1.5 rounded-lg border border-[#25456b] bg-[#0d1e36] px-2 py-1 text-[10px] font-bold text-slate-200 transition hover:border-cyan-400"
                           >
-                            {effectiveLoop ? '🔁 En bucle' : '➡️ Una vez'}
+                            {effectiveLoop ? T.media.looping : T.media.once}
                           </button>
                         </div>
                       </div>
 
                       <div className="min-w-[140px] flex-1 space-y-2">
                         <label className="block">
-                          <span className="mb-0.5 flex justify-between text-[9px] font-bold uppercase text-slate-400">
-                            Fade in<span className="font-mono text-cyan-300">{fadeIn > 0 ? fadeIn.toFixed(1) + 's' : 'Off'}</span>
+                          <span className="mb-0.5 flex justify-between text-[9px] font-bold uppercase text-slate-400">{T.media.fadeIn}<span className="font-mono text-cyan-300">{fadeIn > 0 ? fadeIn.toFixed(1) + 's' : 'Off'}</span>
                           </span>
                           <input type="range" min={0} max={1.5} step={0.1} value={fadeIn} onChange={(e) => setFadeIn(+e.target.value)} className={sl} />
                         </label>
                         <label className="block">
-                          <span className="mb-0.5 flex justify-between text-[9px] font-bold uppercase text-slate-400">
-                            Fade out<span className="font-mono text-cyan-300">{fadeOut > 0 ? fadeOut.toFixed(1) + 's' : 'Off'}</span>
+                          <span className="mb-0.5 flex justify-between text-[9px] font-bold uppercase text-slate-400">{T.media.fadeOut}<span className="font-mono text-cyan-300">{fadeOut > 0 ? fadeOut.toFixed(1) + 's' : 'Off'}</span>
                           </span>
                           <input type="range" min={0} max={1.5} step={0.1} value={fadeOut} onChange={(e) => setFadeOut(+e.target.value)} className={sl} />
                         </label>
@@ -2131,14 +2125,12 @@ return q ? all.filter((c) => c.toLowerCase().includes(q)) : all;
                 {tab === 'sfx' && (
                   <div className="grid grid-cols-2 gap-3">
                     <label className="block">
-                      <span className="mb-1 flex justify-between text-[9px] font-bold uppercase text-slate-400">
-                        Fade in<span className="font-mono text-cyan-300">{fadeIn > 0 ? fadeIn.toFixed(1) + 's' : 'Off'}</span>
+                      <span className="mb-1 flex justify-between text-[9px] font-bold uppercase text-slate-400">{T.media.fadeIn}<span className="font-mono text-cyan-300">{fadeIn > 0 ? fadeIn.toFixed(1) + 's' : 'Off'}</span>
                       </span>
                       <input type="range" min={0} max={1.5} step={0.1} value={fadeIn} onChange={(e) => setFadeIn(+e.target.value)} className={sl} />
                     </label>
                     <label className="block">
-                      <span className="mb-1 flex justify-between text-[9px] font-bold uppercase text-slate-400">
-                        Fade out<span className="font-mono text-cyan-300">{fadeOut > 0 ? fadeOut.toFixed(1) + 's' : 'Off'}</span>
+                      <span className="mb-1 flex justify-between text-[9px] font-bold uppercase text-slate-400">{T.media.fadeOut}<span className="font-mono text-cyan-300">{fadeOut > 0 ? fadeOut.toFixed(1) + 's' : 'Off'}</span>
                       </span>
                       <input type="range" min={0} max={1.5} step={0.1} value={fadeOut} onChange={(e) => setFadeOut(+e.target.value)} className={sl} />
                     </label>
@@ -2153,7 +2145,7 @@ return q ? all.filter((c) => c.toLowerCase().includes(q)) : all;
                     className="flex min-h-[42px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-violet-400/50 bg-violet-500/15 px-3.5 text-[11px] font-black text-violet-200 transition hover:bg-violet-500/25 active:scale-95"
                   >
                     <span>🎲</span>
-                    <span>Al azar</span>
+                    <span>{T.media.random}</span>
                   </button>
 
                   <button
@@ -2162,14 +2154,14 @@ return q ? all.filter((c) => c.toLowerCase().includes(q)) : all;
                     disabled={busy || (tab === 'sfx' && !sfx.id)}
                     className="hidden min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-400 via-sky-400 to-fuchsia-500 px-3 text-[12px] font-black text-[#040b17] shadow-lg shadow-cyan-500/25 transition hover:brightness-110 active:scale-[0.99] disabled:opacity-50 lg:flex"
                   >
-                    {busy ? 'Renderizando HD…' : tab === 'sfx' ? '➕ Agregar a pista de audio' : '➕ Agregar a pista de imagen'}
+                    {busy ? T.media.rendering : tab === 'sfx' ? T.media.addAudio : T.media.addImage}
                   </button>
                 </div>
 
                 <p className="hidden text-center text-[9px] text-slate-500 lg:block">
                   {tab === 'sfx'
-                    ? 'Audio profesional royalty-free · Sin tono ni volumen se entrega el MP3 original'
-                    : `${frames} frames PNG alfa (${Math.round(stk.fw * HD_SCALE)}×${Math.round(stk.fh * HD_SCALE)}px) · Lienzo ${refW}×${refH}`}
+                    ? T.media.sfxNote
+                    : `${frames} {T.media.frames} (${Math.round(stk.fw * HD_SCALE)}×${Math.round(stk.fh * HD_SCALE)}px) · {T.media.canvas} ${refW}×${refH}`}
                 </p>
               </div>
             </div>
@@ -2186,7 +2178,7 @@ return q ? all.filter((c) => c.toLowerCase().includes(q)) : all;
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder={tab === 'sfx' ? 'Buscar sonido (ej. pop, whoosh, boing)...' : 'Buscar sticker (ej. corazones, pov, fuego)...'}
+                  placeholder={tab === 'sfx' ? T.media.searchSfx : T.media.searchSticker}
                   className="h-9 w-full rounded-xl border border-[#223f63] bg-[#091527] pl-9 pr-8 text-[12px] text-slate-100 placeholder-slate-500 outline-none transition focus:border-cyan-400"
                 />
                 <svg
@@ -2215,7 +2207,7 @@ return q ? all.filter((c) => c.toLowerCase().includes(q)) : all;
                     type="button"
                     onClick={() => setSfxLimit((n) => n + 60)}
                     className="h-10 shrink-0 rounded-xl border border-cyan-400/50 bg-cyan-500/10 px-3 text-[11px] font-black text-cyan-200 transition hover:bg-cyan-500/20 active:scale-95 sm:h-9"
-                    title={'Mostrando ' + Math.min(sfxLimit, sfxList.length) + ' de ' + sfxList.length}
+                    title={T.media.showing + ' ' + Math.min(sfxLimit, sfxList.length) + ' / ' + sfxList.length}
                   >
                     +60
                   </button>
@@ -2226,11 +2218,11 @@ return q ? all.filter((c) => c.toLowerCase().includes(q)) : all;
                   <select
                     value={activeCat}
                     onChange={(e) => setActiveCat(e.target.value)}
-                    aria-label="Filtrar por categoría"
+                    aria-label={T.media.filterByCat}
                     className="h-10 w-full appearance-none rounded-xl border border-cyan-400/35 bg-[#0b1a2e] px-3 pr-9 text-[12px] font-bold text-slate-100 outline-none transition focus:border-cyan-400"
                   >
                     {['Todos', ...baseCats, 'Favoritos', 'Recientes'].map((c) => (
-                      <option key={c} value={c}>{c === 'Todos' ? 'Categoría · Todos' : c}</option>
+                      <option key={c} value={c}>{c === 'Todos' ? T.media.catAll : (T.media.cats[c] ?? c)}</option>
                     ))}
                   </select>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="pointer-events-none absolute right-3 top-3 h-4 w-4 text-cyan-300">
@@ -2241,13 +2233,13 @@ return q ? all.filter((c) => c.toLowerCase().includes(q)) : all;
                 <select
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value as SortMode)}
-                  aria-label="Ordenar elementos"
+                  aria-label={T.media.sortItems}
                   className="hidden h-9 min-w-[132px] rounded-xl border border-[#223f63] bg-[#091527] px-2.5 text-[11px] font-bold text-slate-200 outline-none transition focus:border-cyan-400 sm:block"
                 >
-                  <option value="default">Ordenar</option>
-                  <option value="az">Nombre A-Z</option>
-                  <option value="loop">{tab === 'sfx' ? 'Más largos' : 'Bucle primero'}</option>
-                  <option value="once">{tab === 'sfx' ? 'Más cortos' : 'Animado primero'}</option>
+                  <option value="default">{T.media.sort}</option>
+                  <option value="az">{T.media.sortAz}</option>
+                  <option value="loop">{tab === 'sfx' ? T.media.sortLong : T.media.sortLoop}</option>
+                  <option value="once">{tab === 'sfx' ? T.media.sortShort : T.media.sortOnce}</option>
                 </select>
               </div>
             </div>
@@ -2286,8 +2278,8 @@ return q ? all.filter((c) => c.toLowerCase().includes(q)) : all;
                           <button
                             type="button"
                             onClick={(e) => toggleFav(s.id, e)}
-                            title={isFav ? 'Quitar de favoritos' : 'Guardar en favoritos'}
-                            aria-label="Favorito"
+                            title={isFav ? T.media.favRemove : T.media.favAdd}
+                            aria-label={T.media.favorite}
                             className={cx(
                               'absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full border text-[12px] transition active:scale-90',
                               isFav
@@ -2300,18 +2292,16 @@ return q ? all.filter((c) => c.toLowerCase().includes(q)) : all;
                         </div>
 
                         <div className="mt-2 flex h-10 shrink-0 flex-col justify-center px-0.5">
-                          <p className="truncate text-[12px] font-extrabold text-slate-100">{s.name}</p>
+                          <p className="truncate text-[12px] font-extrabold text-slate-100">{SN(s)}</p>
                           <p className="mt-0.5 truncate font-mono text-[10px] text-slate-400">
-                            {s.cat} · {s.loop ? 'Bucle' : 'Animado'}
+                            {T.media.cats[s.cat] ?? s.cat} · {s.loop ? T.media.loop : T.media.animated}
                           </p>
                         </div>
                       </div>
                     );
                   })
                 ) : (
-                  <p className="col-span-full py-10 text-center text-[12px] text-slate-500">
-                    No hay stickers en esta vista.
-                  </p>
+                  <p className="col-span-full py-10 text-center text-[12px] text-slate-500">{T.media.noStickers}</p>
                 )
               ) : sfxList.length > 0 ? (
                 sfxList.slice(0, sfxLimit).map((s) => {
@@ -2346,8 +2336,8 @@ return q ? all.filter((c) => c.toLowerCase().includes(q)) : all;
                      <button
                        type="button"
                        onClick={(e) => toggleFav(s.id, e)}
-                       title={isFav ? 'Quitar de favoritos' : 'Guardar en favoritos'}
-                       aria-label="Favorito"
+                       title={isFav ? T.media.favRemove : T.media.favAdd}
+                       aria-label={T.media.favorite}
                        className={cx(
                          'absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full border text-[12px] transition active:scale-90',
                          isFav
@@ -2363,8 +2353,8 @@ return q ? all.filter((c) => c.toLowerCase().includes(q)) : all;
                      <button
                        type="button"
                        onClick={(e) => { e.stopPropagation(); setSelS(s.id); void previewAudio(s); }}
-                       title={isPlay ? 'Detener' : 'Escuchar ' + s.name}
-                       aria-label={isPlay ? 'Detener' : 'Escuchar'}
+                       title={isPlay ? T.media.stop : T.media.listen + ' ' + SN(s)}
+                       aria-label={isPlay ? T.media.stop : T.media.listen}
                        className={cx(
                          'flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition active:scale-90',
                          isPlay
@@ -2379,8 +2369,8 @@ return q ? all.filter((c) => c.toLowerCase().includes(q)) : all;
                        )}
                      </button>
                      <div className="min-w-0 flex-1">
-                       <p className="truncate text-[12px] font-extrabold text-slate-100">{s.name}</p>
-                       <p className="mt-0.5 truncate font-mono text-[10px] text-slate-400">{s.cat}</p>
+                       <p className="truncate text-[12px] font-extrabold text-slate-100">{SN(s)}</p>
+                       <p className="mt-0.5 truncate font-mono text-[10px] text-slate-400">{T.media.cats[s.cat] ?? s.cat}</p>
                      </div>
                    </div>
                     </div>
@@ -2391,17 +2381,17 @@ return q ? all.filter((c) => c.toLowerCase().includes(q)) : all;
                {sfxLoading ? (
                  <>
                    <span className="h-5 w-5 animate-spin rounded-full border-2 border-cyan-400 border-t-transparent" />
-                   <p className="text-[12px] font-bold text-cyan-200">Cargando biblioteca de sonidos…</p>
+                   <p className="text-[12px] font-bold text-cyan-200">{T.media.loadingLib}</p>
                  </>
                ) : sfxError ? (
                  <>
-                   <p className="text-[12px] font-bold text-rose-300">No se pudo cargar la biblioteca</p>
+                   <p className="text-[12px] font-bold text-rose-300">{T.media.libError}</p>
                    <p className="max-w-[420px] text-[10px] leading-relaxed text-slate-500">{sfxError}</p>
                    <p className="max-w-[420px] break-all font-mono text-[9px] text-slate-600">{sfxManifestUrl}</p>
-                   <button type="button" onClick={sfxRetry} className="rounded-lg border border-cyan-400/50 bg-cyan-500/10 px-3 py-1.5 text-[11px] font-black text-cyan-200 transition hover:bg-cyan-500/20">↺ Reintentar</button>
+                   <button type="button" onClick={sfxRetry} className="rounded-lg border border-cyan-400/50 bg-cyan-500/10 px-3 py-1.5 text-[11px] font-black text-cyan-200 transition hover:bg-cyan-500/20">{T.media.retry}</button>
                  </>
                ) : (
-                 <p className="text-[12px] text-slate-500">No hay sonidos en esta vista.</p>
+                 <p className="text-[12px] text-slate-500">{T.media.noSfx}</p>
                )}
              </div>
               )}
@@ -2421,10 +2411,10 @@ return q ? all.filter((c) => c.toLowerCase().includes(q)) : all;
             className="w-full rounded-xl bg-gradient-to-r from-cyan-400 via-sky-400 to-fuchsia-500 py-3 text-[12px] font-black text-[#040b17] shadow-lg shadow-cyan-500/25 transition active:scale-[0.99] disabled:opacity-50"
           >
             {busy
-              ? 'Renderizando HD…'
+              ? T.media.rendering
               : tab === 'sfx'
-              ? `➕ Agregar "${sfx.name}" a audio`
-              : `➕ Agregar "${stk.name}" a video`}
+              ? `➕ ${sfx.name} · ${T.media.addNamedAudio}`
+              : `➕ ${SN(stk)} · ${T.media.addNamedVideo}`}
           </button>
         </div>
       </div>

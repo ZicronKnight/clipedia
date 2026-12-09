@@ -1,5 +1,7 @@
 'use client';
 import React, { useEffect, useRef, useState } from 'react';
+import { StudioBrandTitle } from './StudioBrandTitle';
+import { SUBTITLE_STUDIO_LOGO } from '@/lib/creator-tool-logos';
 
 export type SubtitleStudioFont = 'sans' | 'serif' | 'mono' | 'roboto' | 'playfair' | 'montserrat' | 'opensans' | 'lato' | 'oswald' | 'raleway' | 'poppins' | 'merriweather' | 'nunito';
 export type SubtitleStudioMode = 'static' | 'karaoke-color' | 'karaoke-box' | 'single-word';
@@ -103,8 +105,8 @@ export function SubtitleStudioModal({ isPlus, selectedSubtitle, previewVideoUrl,
   if (!isPlus) return (
     <div className="fixed inset-0 z-[310] flex items-center justify-center bg-black/80 p-3 backdrop-blur-md" onClick={onClose}>
       <div className="w-[min(92vw,28rem)] rounded-2xl border border-violet-400/40 bg-slate-950 p-6 text-center shadow-2xl" onClick={(e) => e.stopPropagation()}>
-        <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-violet-500/15 text-violet-300"><span className="text-3xl">✦</span></div>
-        <h2 className="text-xl font-black text-white">Subtitle Studio Plus</h2>
+        <div className="mx-auto mb-3 flex h-16 w-16 items-center justify-center"><img src={SUBTITLE_STUDIO_LOGO} alt="" aria-hidden="true" draggable={false} className="h-16 w-16 object-contain drop-shadow-[0_4px_18px_rgba(139,92,246,0.45)]" /></div>
+        <h2 className="text-xl font-black"><StudioBrandTitle name="Subtitle" /></h2>
         <p className="mt-2 text-sm text-slate-400">Desbloqueá estilos profesionales, efectos visuales y presets personalizados para tus subtítulos.</p>
         <a href="/plus" className="mt-5 block w-full rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 px-4 py-2.5 text-sm font-black text-white shadow-lg shadow-violet-950/30 transition hover:brightness-110">✦ Ver Clipedia Plus</a>
 <button onClick={onClose} className="mt-2 w-full rounded-xl border border-slate-700 bg-slate-900 px-4 py-2.5 text-sm font-bold text-slate-200 transition hover:border-slate-500">Seguir con los estilos gratis</button>
@@ -116,8 +118,8 @@ export function SubtitleStudioModal({ isPlus, selectedSubtitle, previewVideoUrl,
       <div className="flex max-h-[96vh] w-[min(96vw,76rem)] flex-col overflow-hidden rounded-2xl border border-violet-400/30 bg-[#080d19] shadow-2xl shadow-violet-950/40" onClick={(e) => e.stopPropagation()}>
         <div className="flex shrink-0 items-center justify-between border-b border-slate-800 bg-gradient-to-r from-slate-950 via-[#11152a] to-[#11102b] px-4 py-3 sm:px-5">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-violet-400/30 bg-violet-500/15 text-xl text-violet-300">✦</div>
-            <div><div className="flex items-center gap-2"><h2 className="text-base font-black text-white sm:text-lg">Subtitle Studio</h2><span className="rounded-full border border-violet-400/40 bg-violet-500/15 px-2 py-0.5 text-[9px] font-black tracking-wider text-violet-200">PLUS</span></div><p className="text-[10px] text-slate-400 sm:text-xs">Diseñá el estilo visual de tus subtítulos.</p></div>
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/[0.06] bg-[#060b16]"><img src={SUBTITLE_STUDIO_LOGO} alt="" aria-hidden="true" draggable={false} className="h-9 w-9 object-contain drop-shadow-[0_2px_10px_rgba(139,92,246,0.4)]" /></div>
+            <div><div className="flex items-center gap-2"><h2 className="text-base font-black sm:text-lg"><StudioBrandTitle name="Subtitle" /></h2><span className="rounded-full border border-violet-400/40 bg-violet-500/15 px-2 py-0.5 text-[9px] font-black tracking-wider text-violet-200">PLUS</span></div><p className="text-[10px] text-slate-400 sm:text-xs">Diseñá el estilo visual de tus subtítulos.</p></div>
           </div>
           <button onClick={onClose} className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-800 hover:text-white" title="Cerrar">✕</button>
         </div>

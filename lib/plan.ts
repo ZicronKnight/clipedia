@@ -125,6 +125,13 @@ export function usePlan() {
         const { data: bp } = await supabase.rpc('billing_plan');
         if (bp === 'plus') plan = 'plus';
       }
+
+      // Freemius · tercera fuente. Independiente de Paddle: si cualquiera
+      // de las dos dice Plus, la cuenta es Plus. Ninguna pisa a la otra.
+      if (plan !== 'plus') {
+        const { data: fp } = await supabase.rpc('freemius_plan');
+        if (fp === 'plus') plan = 'plus';
+      }
       } catch {}
     }
 

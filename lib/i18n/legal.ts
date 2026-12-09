@@ -22,7 +22,7 @@ const esR: Flat = {
   cancel_title: 'Cancelar no es lo mismo que reembolsar',
   cancel_body: 'Podés cancelar tu suscripción cuando quieras desde tu cuenta: dejás de pagar al final del período vigente y mantenés el acceso hasta entonces. La garantía de 7 días es adicional y opcional.',
   operator_title: 'Quién opera Clipedia',
-  operator_body: '{operator}, operador de {brand}, con domicilio en {country}. Los pagos los procesa Paddle.com como comerciante registrado.',
+  operator_body: '{operator}, operador de {brand}, con domicilio en {country}. Los pagos los procesa Freemius como comerciante registrado.',
 };
 const esA: Flat = {
   eyebrow: 'Tu cuenta', title: 'Suscripción y facturación',
@@ -55,7 +55,7 @@ const enR: Flat = {
   cancel_title: 'Canceling is not the same as refunding',
   cancel_body: 'You can cancel your subscription at any time from your account: you stop paying at the end of the current period and keep access until then. The 7-day guarantee is additional and optional.',
   operator_title: 'Who operates Clipedia',
-  operator_body: '{operator}, operator of {brand}, based in {country}. Payments are processed by Paddle.com as merchant of record.',
+  operator_body: '{operator}, operator of {brand}, based in {country}. Payments are processed by Freemius as merchant of record.',
 };
 const enA: Flat = {
   eyebrow: 'Your account', title: 'Subscription & billing',
@@ -88,7 +88,7 @@ const ptR: Flat = {
   cancel_title: 'Cancelar não é o mesmo que reembolsar',
   cancel_body: 'Você pode cancelar sua assinatura a qualquer momento na sua conta: para de pagar no fim do período vigente e mantém o acesso até lá. A garantia de 7 dias é adicional e opcional.',
   operator_title: 'Quem opera o Clipedia',
-  operator_body: '{operator}, operador de {brand}, com domicílio em {country}. Os pagamentos são processados pela Paddle.com como merchant of record.',
+  operator_body: '{operator}, operador de {brand}, com domicílio em {country}. Os pagamentos são processados pela Freemius como merchant of record.',
 };
 const ptA: Flat = {
   eyebrow: 'Sua conta', title: 'Assinatura e cobrança',
@@ -121,7 +121,7 @@ const jaR: Flat = {
   cancel_title: 'キャンセルと返金は別です',
   cancel_body: 'サブスクリプションはいつでもアカウントからキャンセルできます。当期の終わりまでアクセスは続き、その後の請求は止まります。7 日保証はそれとは別に任意でご利用いただけます。',
   operator_title: '運営',
-  operator_body: '{country} を拠点とする {operator} が {brand} を運営します。決済は Paddle.com が Merchant of Record として処理します。',
+  operator_body: '{country} を拠点とする {operator} が {brand} を運営します。決済は Freemius が Merchant of Record として処理します。',
 };
 const jaA: Flat = {
   eyebrow: 'アカウント', title: 'サブスクリプションと請求',

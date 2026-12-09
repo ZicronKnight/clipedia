@@ -10,9 +10,15 @@ import { computeChunkBoundaries } from './chunkedExport';
 import { CommentStudioModal } from './commentStudio';
 import { MediaLibraryModal, SfxResult, StickerResult } from './mediaLibrary';
 import { AnimPicker } from './AnimPicker';
+import { StudioBrandTitle } from './StudioBrandTitle';
+import { SUBTITLE_STUDIO_LOGO } from '@/lib/creator-tool-logos';
 import { useI18n } from '@/lib/i18n';
 import { usePlan, limitFor } from '@/lib/plan';
 import { SubtitleStudioModal, type SubtitleStudioStyle, type SubtitleStudioTarget } from './SubtitleStudioPlus';
+import { OpeningStudio } from './OpeningStudio';
+import { CREATOR_TOOLS, IconToolLock } from './CreatorToolIcons';
+import { creatorToolsDict } from '@/lib/i18n/creator-tools';
+import { CREATOR_TOOL_LOGOS } from '@/lib/creator-tool-logos';
 
 
 type TransitionType =
@@ -1927,7 +1933,7 @@ className={`relative rounded-xl border p-2.5 text-left transition ${sel ? 'borde
 
 
 export default function Studio() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [clips, setClips] = useState<Clip[]>([]);
   const [imageOverlays, setImageOverlays] = useState<ImageOverlay[]>([]);
   const [textOverlays, setTextOverlays] = useState<TextOverlay[]>([]);
@@ -1998,6 +2004,7 @@ const [fsMode, setFsMode] = useState<'none' | 'native' | 'css'>('none');
 const [propsTab, setPropsTab] = useState('inspector');
 const [commentStudioOpen, setCommentStudioOpen] = useState(false);
 const [mediaLibOpen, setMediaLibOpen] = useState(false);
+const [openingStudioOpen, setOpeningStudioOpen] = useState(false);
 const [asrModelPick, setAsrModelPick] = useState<AsrModelId>(() => { const pref = readAsrPref(); const wanted = pref?.model ?? (IS_MOBILE ? 'tiny' : 'base'); return (ASR_MODELS.some((m) => m.id === wanted) ? wanted : 'base') as AsrModelId; });
 const [asrLangPick, setAsrLangPick] = useState<AsrLanguage>(() => (readAsrPref()?.lang ?? 'es') as AsrLanguage);
 const [asrRemember, setAsrRemember] = useState(true);
@@ -3496,7 +3503,7 @@ blankVideoIfPastEnd(clamped);
   const transportBlockedRef = useRef(false);
   transportBlockedRef.current = Boolean(
     showExportModal || subtitleFor || subtitleStudioOpen || silenceFor ||
-    mediaLibOpen || commentStudioOpen || transitionPicker !== null ||
+    mediaLibOpen || commentStudioOpen || openingStudioOpen || transitionPicker !== null ||
     confirmDialog || ctxMenu || openLaneMenuId
   );
   const frameHoldRef = useRef<{ dir: -1 | 0 | 1; delay: number | null; pulse: number | null }>({ dir: 0, delay: null, pulse: null });
@@ -5066,6 +5073,25 @@ setSelectedImageId(ov.id);
 setCommentStudioOpen(false);
 showToast('💬 Comentario agregado a la pista de imágenes (5s)', 'info');
 }
+async function addOpeningResult(blob: Blob, fallbackDuration: number, width: number, height: number) {
+  const assetId = uid();
+  try { await putAsset(assetId, blob); } catch (err) { console.error('[OpeningStudio] No se pudo guardar el asset:', err); }
+  const url = URL.createObjectURL(blob);
+  const meta = await probeVideoMeta(url);
+  const dur = Math.max(0.5, meta.duration || fallbackDuration);
+  const sibs = getSiblingsIntervals('video', activeLaneIds.video, new Set());
+  const { start } = resolveMagneticSlot(playheadRef.current, dur, sibs, [playheadRef.current], 0.05);
+  const vo: VideoOverlay = {
+    id: uid(), assetId, name: 'Opening Studio.webm', url, start, end: start + dur, offset: 0,
+    x: REF_WIDTH * 0.5, y: REF_HEIGHT * 0.5, size: 100, rotate: 0,
+    fadeIn: 0, fadeOut: 0, muted: true, shape: 'none', hasAudio: false,
+    srcW: meta.width || width, srcH: meta.height || height, laneId: activeLaneIds.video,
+  };
+  setVideoOverlays((prev) => [...prev, vo]);
+  setSelectedVoId(vo.id);
+  setOpeningStudioOpen(false);
+  showToast('Opening agregado como capa de video en la timeline', 'info', 5000);
+}
 async function generateSubtitles(clip: Clip, model: (typeof ASR_MODELS)[number], lang: AsrLanguage, remember: boolean) {
 setSubtitleFor(null);
 if (remember) writeAsrPref(model.id, lang);
@@ -6606,6 +6632,9 @@ onInsert={(blob) => addCommentResult(blob)}
 />,
 document.body
 ) : null;
+const openingStudioUI = openingStudioOpen && isPlus && typeof document !== 'undefined' ? (
+  <OpeningStudio onClose={() => setOpeningStudioOpen(false)} onExport={addOpeningResult} width={REF_WIDTH} height={REF_HEIGHT} />
+) : null;
 const transitionPickerUI = transitionPicker !== null && clips[transitionPicker] ? createPortal(
   <TransitionPickerModal
     clip={clips[transitionPicker]}
@@ -6760,6 +6789,7 @@ const timelineGutterWidth = TIMELINE_GUTTER_WIDTH;
 {asrProgressUI}
       {mediaLibUI}
 {commentStudioUI}
+{openingStudioUI}
 {transitionPickerUI}
 {confirmDialog && typeof document !== 'undefined' && createPortal(
   <div
@@ -7439,7 +7469,33 @@ className={cx('flex min-h-0 flex-1 flex-col items-center justify-center gap-[cla
 <button onClick={() => updateClip(selectedClip.id, { cropX: 0.5, cropY: 0.5 })} className="w-full rounded-lg border border-slate-700 bg-slate-900 py-1.5 text-xs font-semibold text-slate-300 transition-colors hover:border-cyan-400 hover:text-cyan-400">{t('studio.inspector.center')}</button>
 </div>
 )}
-<p className="text-[11px] leading-relaxed text-slate-500">En timeline: {effLen(selectedClip).toFixed(1)}s{selectedClip.speed !== 1 ? ' · ' + selectedClip.speed + 'x' : ''}</p>
+{selectedClip.hasAudio !== false && (
+              <div className="space-y-1.5 border-t border-slate-800 pt-3">
+                <p className="text-[10px] font-black uppercase tracking-wider text-green-300">{t('studio.rail.audio')}</p>
+                <button
+                  onClick={() => cycleClipAudio(selectedClip)}
+                  disabled={!selectedClip.hasAudio && clipAudioMode(selectedClip) === 'integrated'}
+                  className={cx(
+                    'w-full rounded-lg py-2 text-sm font-semibold transition-colors disabled:opacity-40',
+                    clipAudioMode(selectedClip) === 'linked'
+                      ? 'border border-green-400/40 bg-green-500/15 text-green-300 hover:bg-green-500/25'
+                      : clipAudioMode(selectedClip) === 'released'
+                      ? 'border border-amber-400/40 bg-amber-500/20 text-amber-300 hover:bg-amber-500/30'
+                      : 'border border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700'
+                  )}
+                  title="Cambiar dónde vive el audio de este clip"
+                >
+                  {clipAudioMode(selectedClip) === 'linked'
+                    ? '🔗 Audio vinculado a la pista · liberar'
+                    : clipAudioMode(selectedClip) === 'released'
+                    ? '🔓 Audio liberado · re-vincular'
+                    : clipAudioMode(selectedClip) === 'muted'
+                    ? '🔇 Clip muteado · devolver audio al video'
+                    : '🎵 Audio en el video · enviar a la pista'}
+                </button>
+              </div>
+            )}
+            <p className="text-[11px] leading-relaxed text-slate-500">En timeline: {effLen(selectedClip).toFixed(1)}s{selectedClip.speed !== 1 ? ' · ' + selectedClip.speed + 'x' : ''}</p>
 </>)}
 {propsTab === 'inspector' && selectedText && (<>
 <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{selectedText.kind === 'subtitulo' ? 'Subtítulo' : t('studio.pasteText')}</p>
@@ -7463,7 +7519,19 @@ className={cx('flex min-h-0 flex-1 flex-col items-center justify-center gap-[cla
 <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Superposición: <span className="normal-case text-amber-300">{selectedVo.name}</span></p>
 <label className="block select-none text-xs text-slate-400">Tamaño: {selectedVo.size}%<input type="range" min={5} max={150} step={1} value={selectedVo.size} onChange={(e) => updateVideoOverlay(selectedVo.id, { size: Number(e.target.value) })} className="mt-1 w-full accent-amber-400" /></label>
 <button onClick={() => updateVideoOverlay(selectedVo.id, { rotate: ((selectedVo.rotate + 90) % 360) as VideoOverlay['rotate'] })} className="w-full rounded-lg border border-slate-700 bg-slate-900 py-2 text-sm font-semibold text-slate-200 transition-colors hover:border-amber-400 hover:text-amber-400">⟲ Rotar capa ({selectedVo.rotate}°)</button>
-<p className="text-[11px] leading-relaxed text-slate-500">De {selectedVo.start.toFixed(1)}s a {selectedVo.end.toFixed(1)}s · empieza en {selectedVo.offset.toFixed(1)}s del archivo</p>
+<button
+              onClick={() => updateVideoOverlay(selectedVo.id, { muted: !selectedVo.muted })}
+              disabled={selectedVo.hasAudio === false}
+              className={cx(
+                'w-full rounded-lg py-2 text-sm font-semibold transition-colors disabled:opacity-40',
+                selectedVo.muted
+                  ? 'border border-red-400/40 bg-red-500/20 text-red-300'
+                  : 'border border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700'
+              )}
+            >
+              {selectedVo.muted ? t('studio.tools.noAudio') : t('studio.tools.withAudio')}
+            </button>
+            <p className="text-[11px] leading-relaxed text-slate-500">De {selectedVo.start.toFixed(1)}s a {selectedVo.end.toFixed(1)}s · empieza en {selectedVo.offset.toFixed(1)}s del archivo</p>
 </>)}
 {propsTab === 'inspector' && selectedAudio && (<>
 <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Audio: <span className="normal-case text-green-300">{selectedAudio.name}</span></p>
@@ -7645,7 +7713,7 @@ className={cx('flex min-h-0 flex-1 flex-col items-center justify-center gap-[cla
 </div>
 {selectedText.kind === 'subtitulo' && (
   <div className="rounded-xl border border-violet-400/30 bg-gradient-to-br from-violet-500/10 via-slate-900/70 to-cyan-500/5 p-3">
-    <div className="flex items-center gap-2"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-violet-500/15 text-lg text-violet-300">✦</span><div className="min-w-0 flex-1"><p className="text-xs font-black text-white">{t('studio.style.studioTitle')}</p><p className="text-[10px] text-slate-400">{t('studio.style.studioDesc')}</p></div><span className="rounded-full border border-violet-400/40 bg-violet-500/15 px-2 py-0.5 text-[9px] font-black text-violet-200">PLUS</span></div>
+    <div className="flex items-center gap-2"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/[0.06] bg-[#060b16]"><img src={SUBTITLE_STUDIO_LOGO} alt="" aria-hidden="true" draggable={false} className="h-7 w-7 object-contain drop-shadow-[0_2px_8px_rgba(139,92,246,0.35)]" /></span><div className="min-w-0 flex-1"><p className="text-xs font-black"><StudioBrandTitle name="Subtitle" /></p><p className="text-[10px] text-slate-400">{t('studio.style.studioDesc')}</p></div><span className="rounded-full border border-violet-400/40 bg-violet-500/15 px-2 py-0.5 text-[9px] font-black text-violet-200">PLUS</span></div>
     <button onClick={() => setSubtitleStudioOpen(true)} className="mt-3 w-full rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 px-3 py-2.5 text-xs font-black text-white shadow-lg shadow-violet-950/30 transition hover:brightness-110">{t('studio.style.studioOpen')}</button>
   </div>
 )}
@@ -7961,63 +8029,54 @@ title={sh === 'none' ? 'Rectangular' : sh === 'round' ? 'Bordes redondeados' : '
 {propsTab === 'herramientas' && (
 <div className="space-y-2 rounded-lg border border-slate-700/60 bg-slate-900/40 p-2">
 <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">{t('studio.tools.global')}</p>
-<button onClick={() => setCommentStudioOpen(true)} className="w-full rounded-lg border border-fuchsia-500/40 bg-fuchsia-500/10 py-2 text-sm font-semibold text-fuchsia-200 transition-colors hover:bg-fuchsia-500/20" title="Creá comentarios estilo TikTok/Instagram/YouTube/Twitter y agregalos como imagen">{t('studio.tools.comments')}</button>
-<button onClick={() => setMediaLibOpen(true)} className="w-full rounded-lg border border-cyan-500/40 bg-cyan-500/10 py-2 text-sm font-semibold text-cyan-200 transition-colors hover:bg-cyan-500/20" title="Sonidos y stickers animados listos para usar, generados en tu navegador">{t('studio.tools.media')}</button>
-<div className="grid grid-cols-3 gap-1.5 pt-1">
-  <button
-    type="button"
-    disabled={!selectedClip && !selectedImage && !selectedText && !selectedVo && !selectedAudio}
-    onClick={() => copySelected()}
-    className="rounded-lg border border-slate-700 bg-slate-900 py-1.5 text-[11px] font-bold text-slate-200 transition hover:border-cyan-400 hover:text-cyan-300 disabled:opacity-40"
-    title="Copiar seleccionado (Ctrl+C)"
-  >
-    {t('studio.actions.copy')}
-  </button>
-  <button
-    type="button"
-    disabled={!selectedClip && !selectedImage && !selectedText && !selectedVo && !selectedAudio}
-    onClick={() => duplicateItem()}
-    className="rounded-lg border border-slate-700 bg-slate-900 py-1.5 text-[11px] font-bold text-slate-200 transition hover:border-violet-400 hover:text-violet-300 disabled:opacity-40"
-    title="Duplicar justo al lado (Ctrl+D)"
-  >
-    {t('studio.actions.duplicate')}
-  </button>
-  <button
-    type="button"
-    disabled={!clipboardItem}
-    onClick={() => pasteClipboard()}
-    className="rounded-lg border border-cyan-500/40 bg-cyan-500/10 py-1.5 text-[11px] font-bold text-cyan-200 transition hover:bg-cyan-500/20 disabled:opacity-40"
-    title="Pegar en el cabezal dentro de la pista activa (Ctrl+V)"
-  >
-    {t('studio.actions.paste')}
-  </button>
-</div>
+{CREATOR_TOOLS.map((tool) => {
+  const L = creatorToolsDict(locale)[tool.id];
+  const locked = tool.plus && !isPlus;
+  return (
+    <button
+      key={tool.id}
+      type="button"
+      onClick={() => {
+        if (tool.id === 'comment') { setCommentStudioOpen(true); return; }
+        if (tool.id === 'media') { setMediaLibOpen(true); return; }
+        if (isPlus) setOpeningStudioOpen(true);
+        else window.location.href = '/plus';
+      }}
+      title={locked ? L.locked : L.desc}
+      className={cx('group flex w-full items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left transition', tool.frame)}
+    >
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/[0.06] bg-[#060b16] transition group-hover:border-cyan-400/30">
+        <img
+          src={CREATOR_TOOL_LOGOS[tool.id]}
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+          className="h-7 w-7 object-contain drop-shadow-[0_2px_6px_rgba(34,211,238,0.25)]"
+        />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className={cx('block truncate text-[12.5px] font-black leading-tight', tool.title)}>{L.name}</span>
+        <span className="mt-0.5 block truncate text-[9.5px] leading-tight text-slate-400">{L.desc}</span>
+      </span>
+      {tool.plus && (
+        <span className="flex shrink-0 items-center gap-1 rounded-md border border-violet-400/40 bg-violet-400/10 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-violet-200">
+          {locked && <IconToolLock className="h-2.5 w-2.5" />}
+          PLUS
+        </span>
+      )}
+    </button>
+  );
+})}
+{!isPlus && <p className="px-1 text-[10px] leading-relaxed text-slate-500">{creatorToolsDict(locale).opening.locked}</p>}
+
 </div>
 )}
-{propsTab === 'herramientas' && selectedClip && (<>
-<button onClick={() => cycleClipAudio(selectedClip)} disabled={!selectedClip.hasAudio && clipAudioMode(selectedClip) === 'integrated'} className={cx('w-full rounded-lg py-2 text-sm font-semibold transition-colors disabled:opacity-40', clipAudioMode(selectedClip) === 'linked' ? 'border border-green-400/40 bg-green-500/15 text-green-300 hover:bg-green-500/25' : clipAudioMode(selectedClip) === 'released' ? 'border border-amber-400/40 bg-amber-500/20 text-amber-300 hover:bg-amber-500/30' : 'border border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700')} title="Cambiar dónde vive el audio de este clip">
-{clipAudioMode(selectedClip) === 'linked' ? '🔗 Audio vinculado a la pista · liberar' : clipAudioMode(selectedClip) === 'released' ? '🔓 Audio liberado · re-vincular' : clipAudioMode(selectedClip) === 'muted' ? '🔇 Clip muteado · devolver audio al video' : '🎵 Audio en el video · enviar a la pista'}
-</button>
-<button onClick={splitAtPlayhead} className="w-full rounded-lg border border-slate-700 bg-slate-900 py-2 text-sm font-semibold text-slate-200 transition-colors hover:border-cyan-400 hover:text-cyan-400">{t('studio.tools.splitHere')}</button>
-<button onClick={deleteSelected} className="w-full rounded-lg border border-slate-700 bg-slate-900 py-2 text-sm font-semibold text-slate-400 transition-colors hover:border-red-400 hover:text-red-400">{t('studio.tools.delClip')}</button>
-</>)}
-{propsTab === 'herramientas' && selectedText && (<>
-<button onClick={splitAtPlayhead} className="w-full rounded-lg border border-slate-700 bg-slate-900 py-2 text-sm font-semibold text-slate-200 transition-colors hover:border-cyan-400 hover:text-cyan-400">{t('studio.tools.splitHere')}</button>
-<button onClick={deleteSelected} className="w-full rounded-lg border border-slate-700 bg-slate-900 py-2 text-sm font-semibold text-slate-400 transition-colors hover:border-red-400 hover:text-red-400">{t('studio.tools.delText')}</button>
-</>)}
-{propsTab === 'herramientas' && selectedImage && (<>
-<button onClick={splitAtPlayhead} className="w-full rounded-lg border border-slate-700 bg-slate-900 py-2 text-sm font-semibold text-slate-200 transition-colors hover:border-cyan-400 hover:text-cyan-400">{t('studio.tools.splitHere')}</button>
-<button onClick={deleteSelected} className="w-full rounded-lg border border-slate-700 bg-slate-900 py-2 text-sm font-semibold text-slate-400 transition-colors hover:border-red-400 hover:text-red-400">{t('studio.tools.delImage')}</button>
-</>)}
-{propsTab === 'herramientas' && selectedAudio && (<>
-<button onClick={splitAtPlayhead} className="w-full rounded-lg border border-slate-700 bg-slate-900 py-2 text-sm font-semibold text-slate-200 transition-colors hover:border-cyan-400 hover:text-cyan-400">{t('studio.tools.splitHere')}</button>
-<button onClick={deleteSelected} className="w-full rounded-lg border border-slate-700 bg-slate-900 py-2 text-sm font-semibold text-slate-400 transition-colors hover:border-red-400 hover:text-red-400">{t('studio.tools.delAudio')}</button>
-</>)}
-{propsTab === 'herramientas' && selectedVo && (<>
-<button onClick={() => updateVideoOverlay(selectedVo.id, { muted: !selectedVo.muted })} disabled={selectedVo.hasAudio === false} className={cx('w-full rounded-lg py-2 text-sm font-semibold transition-colors disabled:opacity-40', selectedVo.muted ? 'border border-red-400/40 bg-red-500/20 text-red-300' : 'border border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700')}>{selectedVo.muted ? t('studio.tools.noAudio') : t('studio.tools.withAudio')}</button>
-<button onClick={deleteSelected} className="w-full rounded-lg border border-slate-700 bg-slate-900 py-2 text-sm font-semibold text-slate-400 transition-colors hover:border-red-400 hover:text-red-400">{t('studio.tools.delLayer')}</button>
-</>)}
-{!selectedClip && !selectedImage && !selectedText && !selectedAudio && !selectedVo && (
+
+
+
+
+
+{propsTab !== 'herramientas' && !selectedClip && !selectedImage && !selectedText && !selectedAudio && !selectedVo && (
 <p className="rounded-lg border border-dashed border-slate-700 bg-slate-900/40 p-4 text-center text-xs text-slate-500">{t('studio.inspector.selectBlock')}</p>
 )}
 </div>

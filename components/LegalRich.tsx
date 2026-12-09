@@ -16,10 +16,10 @@ export type LegalDoc = {
 const TOKEN_HREF: Record<string, string> = {
   privacy: '/privacy', terms: '/terms', account: '/account', refunds: '/refunds',
   contact: 'mailto:soporte@clipedia.net',
-  supabase: 'https://supabase.com/privacy', paddle: 'https://paddle.com/privacy',
+  supabase: 'https://supabase.com/privacy', paddle: 'https://freemius.com/privacy',
 };
 const CODE_TOKENS: Record<string, string> = {
-  descriptor: 'PAYPAL *PADDLE.NET', indexeddb: 'IndexedDB', localstorage: 'localStorage',
+  descriptor: 'FREEMIUS* CLIPEDIA STUDIO', indexeddb: 'IndexedDB', localstorage: 'localStorage',
   ctm: 'ctm_…', sub: 'sub_…',
 };
 
