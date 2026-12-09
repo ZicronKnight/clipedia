@@ -2,162 +2,114 @@
    Clipedia · piel del checkout de Freemius
    https://clipedia.net/custom-fs-checkout.css
 
-   Estrategia: sólo color, tipografía, bordes y radios.
-   No se toca layout, position ni display — así un cambio de DOM
-   del lado de Freemius no rompe el flujo de pago.
-   Los campos de tarjeta viven en un iframe de la pasarela:
-   este archivo no los alcanza ni debe alcanzarlos.
+   Regla de oro: los envoltorios quedan TRANSPARENTES.
+   Sólo se pintan etiquetas reales (input, select, button) y el lienzo.
+   Nada de fondos ni bordes sobre [class*=container|box|label|field]:
+   eso convertía cada etiqueta en una caja y rompía el resumen.
    ═══════════════════════════════════════════════════════════════ */
 
 :root {
-  --clip-bg:          #070914;
-  --clip-bg-glow:     #131033;
-  --clip-surface:     #0a0c18;
-  --clip-surface-2:   #11142a;
-  --clip-surface-3:   #171b34;
-  --clip-line:        rgba(139, 92, 246, .20);
-  --clip-line-strong: rgba(139, 92, 246, .45);
-  --clip-fg:          #e8ecf8;
-  --clip-fg-dim:      #9aa4c0;
-  --clip-fg-mute:     #6b7594;
-  --clip-violet:      #8b5cf6;
-  --clip-violet-deep: #6256d9;
-  --clip-violet-soft: #a78bfa;
-  --clip-cyan:        #22d3ee;
-  --clip-emerald:     #34d399;
-  --clip-amber:       #fbbf24;
-  --clip-rose:        #fb7185;
-  --clip-r:           14px;
-  --clip-r-sm:        10px;
-  --clip-pill:        999px;
+  --clip-bg:      #070914;
+  --clip-glow:    #141034;
+  --clip-field:   #0d1020;
+  --clip-line:    rgba(139, 92, 246, .22);
+  --clip-line-hi: rgba(139, 92, 246, .48);
+  --clip-fg:      #e8ecf8;
+  --clip-dim:     #9aa4c0;
+  --clip-mute:    #6b7594;
+  --clip-violet:  #8b5cf6;
+  --clip-deep:    #6256d9;
+  --clip-cyan:    #22d3ee;
+  --clip-mint:    #6ee7b7;
+  --clip-amber:   #fbbf24;
+  --clip-rose:    #fb7185;
 }
 
 /* ── Lienzo ───────────────────────────────────────────────── */
-html,
+html {
+  background-color: var(--clip-bg) !important;
+}
+
 body {
   background-color: var(--clip-bg) !important;
   background-image:
-    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(99, 102, 241, .20), transparent 60%),
-    radial-gradient(ellipse 60% 40% at 100% 100%, rgba(34, 211, 238, .07), transparent 65%),
-    linear-gradient(180deg, var(--clip-bg-glow) 0%, var(--clip-bg) 42%) !important;
+    radial-gradient(ellipse 70% 45% at 50% -8%, rgba(99, 102, 241, .22), transparent 62%),
+    radial-gradient(ellipse 55% 40% at 100% 105%, rgba(34, 211, 238, .07), transparent 66%),
+    linear-gradient(180deg, var(--clip-glow) 0%, var(--clip-bg) 45%) !important;
   background-attachment: fixed !important;
   color: var(--clip-fg) !important;
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Inter, Roboto, sans-serif !important;
   -webkit-font-smoothing: antialiased !important;
 }
 
-/* ── Superficies ──────────────────────────────────────────── */
-[class*="checkout"],
-[class*="container"],
-[class*="wrapper"],
-[class*="panel"],
-[class*="card"],
-[class*="box"],
-[class*="summary"],
-[class*="section"],
-form,
-fieldset {
-  background-color: var(--clip-surface) !important;
-  border-color: var(--clip-line) !important;
-  color: var(--clip-fg) !important;
-}
-
-[class*="card"],
-[class*="panel"],
-[class*="box"],
-[class*="summary"] {
-  border-radius: var(--clip-r) !important;
-  box-shadow: 0 18px 60px rgba(4, 6, 14, .55) !important;
-}
-
-[class*="header"],
-[class*="footer"],
-[class*="toolbar"] {
+/* ── Envoltorios: transparentes, sin caja ─────────────────── */
+main, section, form, fieldset, header, footer, div,
+[class*="checkout"], [class*="container"], [class*="wrapper"],
+[class*="content"], [class*="panel"], [class*="card"],
+[class*="box"], [class*="summary"], [class*="section"],
+[class*="row"], [class*="group"], [class*="field"],
+[class*="column"], [class*="grid"], [class*="inner"] {
   background-color: transparent !important;
-  border-color: var(--clip-line) !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  color: inherit !important;
 }
 
-hr,
-[class*="divider"],
-[class*="separator"] {
-  border-color: var(--clip-line) !important;
-  background-color: var(--clip-line) !important;
+/* ── Etiquetas y textos ───────────────────────────────────── */
+label, legend,
+[class*="label"], [class*="title"], [class*="heading"] {
+  background-color: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding-left: 0 !important;
 }
 
-/* ── Tipografía ───────────────────────────────────────────── */
-h1, h2, h3, h4, h5, h6,
-[class*="title"],
-[class*="heading"] {
+label, legend, [class*="label"] {
+  color: var(--clip-dim) !important;
+  font-weight: 600 !important;
+}
+
+h1, h2, h3, h4, h5, h6 {
   color: #ffffff !important;
   letter-spacing: -.02em !important;
 }
 
-p, span, li, td, th, div, small {
-  color: inherit;
-}
-
-[class*="desc"],
-[class*="subtitle"],
-[class*="hint"],
-[class*="note"],
-[class*="muted"],
-[class*="secondary-text"] {
-  color: var(--clip-fg-dim) !important;
-}
-
-label,
-[class*="label"] {
-  color: var(--clip-fg-dim) !important;
-  font-weight: 600 !important;
-}
-
 strong, b,
-[class*="total"],
-[class*="price"],
-[class*="amount"] {
+[class*="total"], [class*="price"], [class*="amount"] {
   color: #ffffff !important;
 }
 
-a,
-[class*="link"] {
+[class*="desc"], [class*="subtitle"], [class*="hint"],
+[class*="note"], [class*="muted"] {
+  color: var(--clip-dim) !important;
+}
+
+a, [class*="link"] {
   color: var(--clip-cyan) !important;
-  text-decoration-color: rgba(34, 211, 238, .45) !important;
   transition: color .18s ease !important;
 }
 
-a:hover,
-[class*="link"]:hover {
-  color: #67e8f9 !important;
+a:hover, [class*="link"]:hover { color: #67e8f9 !important; }
+
+hr, [class*="divider"], [class*="separator"] {
+  border-color: var(--clip-line) !important;
+  background-color: var(--clip-line) !important;
 }
 
-/* ── Campos ───────────────────────────────────────────────── */
-input,
-select,
-textarea,
-[class*="input"],
-[class*="field"] input {
-  background-color: #0d1020 !important;
+/* ── Campos reales ────────────────────────────────────────── */
+input, select, textarea {
+  background-color: var(--clip-field) !important;
   color: #ffffff !important;
   border: 1px solid var(--clip-line) !important;
-  border-radius: var(--clip-r-sm) !important;
+  border-radius: 10px !important;
+  box-shadow: none !important;
   transition: border-color .18s ease, box-shadow .18s ease !important;
 }
 
-input::placeholder,
-textarea::placeholder {
-  color: var(--clip-fg-mute) !important;
-}
+input::placeholder, textarea::placeholder { color: var(--clip-mute) !important; }
+input:hover, select:hover, textarea:hover { border-color: var(--clip-line-hi) !important; }
 
-input:hover,
-select:hover,
-textarea:hover {
-  border-color: var(--clip-line-strong) !important;
-}
-
-input:focus,
-select:focus,
-textarea:focus,
-[class*="input"][class*="focus"] {
+input:focus, select:focus, textarea:focus {
   border-color: var(--clip-violet) !important;
   box-shadow: 0 0 0 3px rgba(139, 92, 246, .22) !important;
   outline: none !important;
@@ -167,170 +119,83 @@ input:-webkit-autofill,
 input:-webkit-autofill:hover,
 input:-webkit-autofill:focus {
   -webkit-text-fill-color: #ffffff !important;
-  -webkit-box-shadow: 0 0 0 1000px #0d1020 inset !important;
+  -webkit-box-shadow: 0 0 0 1000px var(--clip-field) inset !important;
   caret-color: #ffffff !important;
 }
 
-/* ── Botón principal ──────────────────────────────────────── */
-button[type="submit"],
-input[type="submit"],
-[class*="submit"],
-[class*="cta"],
-[class*="primary"],
-[class*="pay-button"] {
-  background-image: linear-gradient(100deg, var(--clip-violet-deep), var(--clip-violet) 55%, #7c6cf0) !important;
-  background-color: var(--clip-violet-deep) !important;
+/* ── Botones ──────────────────────────────────────────────── */
+button {
+  background-color: rgba(139, 92, 246, .08) !important;
+  color: var(--clip-fg) !important;
+  border: 1px solid var(--clip-line) !important;
+  border-radius: 10px !important;
+  box-shadow: none !important;
+  transition: border-color .18s ease, background-color .18s ease !important;
+}
+
+button:hover {
+  border-color: var(--clip-line-hi) !important;
+  background-color: rgba(139, 92, 246, .16) !important;
+}
+
+button[type="submit"], input[type="submit"] {
+  background-image: linear-gradient(100deg, var(--clip-deep), var(--clip-violet) 58%, #7c6cf0) !important;
+  background-color: var(--clip-deep) !important;
   color: #ffffff !important;
   border: 0 !important;
-  border-radius: var(--clip-pill) !important;
+  border-radius: 999px !important;
   font-weight: 700 !important;
-  letter-spacing: .01em !important;
-  box-shadow: 0 8px 28px rgba(98, 86, 217, .38) !important;
-  transition: filter .18s ease, box-shadow .18s ease, transform .12s ease !important;
+  box-shadow: 0 8px 26px rgba(98, 86, 217, .34) !important;
+  transition: filter .18s ease, box-shadow .18s ease !important;
 }
 
-button[type="submit"]:hover,
-[class*="submit"]:hover,
-[class*="cta"]:hover,
-[class*="primary"]:hover {
+button[type="submit"]:hover, input[type="submit"]:hover {
   filter: brightness(1.12) !important;
-  box-shadow: 0 10px 34px rgba(139, 92, 246, .48) !important;
+  box-shadow: 0 10px 32px rgba(139, 92, 246, .46) !important;
 }
 
-button[type="submit"]:active,
-[class*="submit"]:active,
-[class*="cta"]:active {
-  transform: translateY(1px) !important;
-}
-
-button[type="submit"]:disabled,
-[class*="submit"][disabled],
-[class*="disabled"] {
-  filter: grayscale(.5) brightness(.7) !important;
+button[type="submit"]:disabled {
+  filter: grayscale(.5) brightness(.72) !important;
   box-shadow: none !important;
   cursor: not-allowed !important;
 }
 
-/* ── Botones secundarios y método de pago ─────────────────── */
-button:not([type="submit"]):not([class*="primary"]):not([class*="submit"]):not([class*="cta"]),
-[class*="secondary"],
-[class*="method"],
-[class*="tab"] {
-  background-color: var(--clip-surface-2) !important;
-  color: var(--clip-fg) !important;
-  border: 1px solid var(--clip-line) !important;
-  border-radius: var(--clip-r-sm) !important;
-  transition: border-color .18s ease, background-color .18s ease !important;
-}
-
-button:not([type="submit"]):hover,
-[class*="method"]:hover,
-[class*="tab"]:hover {
-  border-color: var(--clip-line-strong) !important;
-  background-color: var(--clip-surface-3) !important;
-}
-
-[class*="active"],
-[class*="selected"],
-[aria-selected="true"],
-[aria-checked="true"] {
+[aria-selected="true"], [aria-checked="true"] {
   border-color: var(--clip-violet) !important;
-  background-color: rgba(139, 92, 246, .12) !important;
+  background-color: rgba(139, 92, 246, .14) !important;
   color: #ffffff !important;
 }
 
 /* ── Semántica ────────────────────────────────────────────── */
-[class*="discount"],
-[class*="saving"],
-[class*="save"],
-[class*="success"],
-[class*="valid"] {
-  color: var(--clip-emerald) !important;
+[class*="discount"], [class*="saving"], [class*="badge"],
+[class*="chip"], [class*="tag"] {
+  background-color: rgba(52, 211, 153, .14) !important;
+  color: var(--clip-mint) !important;
+  border: 1px solid rgba(52, 211, 153, .34) !important;
+  border-radius: 999px !important;
 }
 
-[class*="badge"][class*="save"],
-[class*="discount"] {
-  background-color: rgba(52, 211, 153, .12) !important;
-  border-color: rgba(52, 211, 153, .32) !important;
-  border-radius: var(--clip-pill) !important;
-}
+[class*="success"], [class*="valid"] { color: var(--clip-mint) !important; }
+[class*="error"], [class*="invalid"], [class*="danger"] { color: var(--clip-rose) !important; }
+[class*="warning"], [class*="sandbox"], [class*="trial"] { color: var(--clip-amber) !important; }
+[class*="info"] { color: var(--clip-cyan) !important; }
 
-[class*="error"],
-[class*="invalid"],
-[class*="danger"],
-[class*="alert-error"] {
-  color: var(--clip-rose) !important;
-  border-color: rgba(251, 113, 133, .40) !important;
-}
-
-[class*="warning"],
-[class*="sandbox"],
-[class*="test-mode"],
-[class*="trial"] {
-  color: var(--clip-amber) !important;
-  border-color: rgba(251, 191, 36, .38) !important;
-}
-
-[class*="info"] {
-  color: var(--clip-cyan) !important;
-}
-
-[class*="badge"],
-[class*="chip"],
-[class*="tag"] {
-  border-radius: var(--clip-pill) !important;
-  border-color: var(--clip-line) !important;
-}
-
-/* ── Scrollbar con identidad propia ───────────────────────── */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: #514b79 #111326;
-}
-
-::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
-}
-
-::-webkit-scrollbar-track {
-  background: #111326;
-  border-radius: var(--clip-pill);
-}
-
+/* ── Scrollbar propio ─────────────────────────────────────── */
+* { scrollbar-width: thin; scrollbar-color: #514b79 #111326; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: #111326; border-radius: 999px; }
 ::-webkit-scrollbar-thumb {
   background: linear-gradient(180deg, #5b5390, #453f6d);
-  border-radius: var(--clip-pill);
+  border-radius: 999px;
   border: 2px solid #111326;
 }
+::-webkit-scrollbar-thumb:hover { background: linear-gradient(180deg, #7a6fc0, #5a5290); }
+::-webkit-scrollbar-corner { background: #111326; }
 
-::-webkit-scrollbar-thumb:hover {
-  background: linear-gradient(180deg, #7a6fc0, #5a5290);
-}
-
-::-webkit-scrollbar-corner {
-  background: #111326;
-}
-
-/* ── Detalles finos ───────────────────────────────────────── */
-::selection {
-  background: rgba(139, 92, 246, .38);
-  color: #ffffff;
-}
-
-:focus-visible {
-  outline: 2px solid var(--clip-cyan) !important;
-  outline-offset: 2px !important;
-}
-
-img[src*="logo"],
-[class*="logo"] img {
-  filter: drop-shadow(0 0 22px rgba(139, 92, 246, .35));
-}
+/* ── Detalles ─────────────────────────────────────────────── */
+::selection { background: rgba(139, 92, 246, .38); color: #ffffff; }
+:focus-visible { outline: 2px solid var(--clip-cyan) !important; outline-offset: 2px !important; }
 
 @media (prefers-reduced-motion: reduce) {
-  * {
-    transition: none !important;
-    animation: none !important;
-  }
+  * { transition: none !important; animation: none !important; }
 }
