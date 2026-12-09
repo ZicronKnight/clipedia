@@ -1,0 +1,258 @@
+/*
+  CLIPEDIA · FREEMIUS CHECKOUT v3
+  - Fondo oscuro en el lienzo completo del checkout.
+  - Controles y opciones de pago redondeados.
+  - Halo violeta al enfocar/seleccionar un campo o método de pago.
+  - Conserva el layout original de Freemius.
+*/
+
+:root {
+  color-scheme: dark;
+  --clip-bg: #080b18;
+  --clip-surface: #10162a;
+  --clip-surface-2: #151c34;
+  --clip-field: #0c1224;
+  --clip-border: rgba(139, 92, 246, .34);
+  --clip-border-hover: rgba(139, 92, 246, .68);
+  --clip-violet: #8b5cf6;
+  --clip-violet-light: #a78bfa;
+  --clip-cyan: #22d3ee;
+  --clip-text: #eef1ff;
+  --clip-muted: #a5afca;
+  --clip-placeholder: #7783a5;
+  --clip-green: #6ee7b7;
+}
+
+/* Fondo: el v2 dejaba transparente el wrapper y se veía el fondo blanco
+   del contenedor padre. Ahora pintamos los shells del checkout también. */
+html,
+body,
+body > div,
+#app,
+#root,
+main,
+.fs-layout-main,
+.rw-context-freemius-checkout,
+.fs-checkout-dialog,
+.fs-checkout-wrapper,
+.fs-checkout-wrapper--is-independent,
+.fs-checkout-wrapper--is-full-size,
+#mode {
+  min-height: 100%;
+  background-color: var(--clip-bg) !important;
+  color: var(--clip-text) !important;
+  color-scheme: dark;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+/* Zonas estructurales transparentes sobre el fondo oscuro.
+   No se modifican display, grid, flex, anchuras ni márgenes. */
+.fs-checkout-form,
+.fs-checkout-form__inner,
+.fs-checkout-form__details,
+.fs-checkout-form--is-two-column,
+.fsds-container-padding.fs-billing {
+  background-color: transparent !important;
+  color: var(--clip-text) !important;
+}
+
+/* Labels */
+.fs-input-container,
+.fs-input-container__label {
+  color: var(--clip-text) !important;
+}
+
+.fs-input-container__label {
+  font-weight: 600 !important;
+}
+
+/* Campo completo: un solo borde en el contenedor exterior */
+.fs-input-container__control {
+  background: var(--clip-field) !important;
+  border: 1px solid var(--clip-border) !important;
+  border-radius: 10px !important;
+  box-shadow: none !important;
+  color: var(--clip-text) !important;
+  overflow: hidden;
+  transition: border-color .18s ease, box-shadow .18s ease, background .18s ease;
+}
+
+/* Halo violeta al enfocar cualquier campo */
+.fs-input-container:focus-within .fs-input-container__control,
+.fs-input-container__control:focus-within,
+.fs-input-container__control:focus-within .fs-input-container__control-slot {
+  border-color: var(--clip-violet) !important;
+  box-shadow: 0 0 0 2px rgba(139, 92, 246, .22),
+              0 0 16px rgba(139, 92, 246, .18) !important;
+}
+
+/* Slot interno sin segundo borde */
+.fs-input-container__control-slot {
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+.fs-input-container__control-slot input,
+.fs-input-container__control-slot select,
+.fs-input-container__control-slot textarea,
+.fs-input-container input,
+.fs-input-container select,
+.fs-input-container textarea {
+  background: transparent !important;
+  color: var(--clip-text) !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  outline: 0;
+  caret-color: var(--clip-cyan);
+}
+
+.fs-input-container input::placeholder,
+.fs-input-container textarea::placeholder {
+  color: var(--clip-placeholder) !important;
+  opacity: 1 !important;
+}
+
+.fs-input-container input:-webkit-autofill,
+.fs-input-container input:-webkit-autofill:hover,
+.fs-input-container input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--clip-text) !important;
+  -webkit-box-shadow: 0 0 0 1000px var(--clip-field) inset !important;
+  caret-color: var(--clip-cyan);
+}
+
+.fs-input-container__valid-icon {
+  color: var(--clip-green) !important;
+}
+
+/* Mensajes de validación */
+.fs-input-container__error,
+.fs-input-container__validation,
+.fs-input-container [class*="error"],
+.fs-input-container [class*="invalid"] {
+  color: #fda4af;
+}
+
+/* Métodos de pago: estilo para tarjetas/botones Card y PayPal.
+   :has(:checked) resalta la opción elegida sin depender de una clase
+   interna concreta del componente Angular. */
+.fs-checkout-form [class*="payment-method"],
+.fs-checkout-form [class*="payment-method"] label,
+.fs-checkout-form label:has(input[type="radio"]) {
+  border-radius: 10px !important;
+  transition: border-color .18s ease, box-shadow .18s ease, background .18s ease;
+}
+
+.fs-checkout-form [class*="payment-method"] {
+  color: var(--clip-text);
+}
+
+.fs-checkout-form [class*="payment-method"]:has(input:checked),
+.fs-checkout-form label:has(input[type="radio"]:checked) {
+  border-color: var(--clip-violet) !important;
+  box-shadow: 0 0 0 2px rgba(139, 92, 246, .20),
+              0 0 15px rgba(139, 92, 246, .16) !important;
+}
+
+/* Botón principal */
+.fs-cta.fs-cta--appearance-primary {
+  background: linear-gradient(105deg, #6650df 0%, #8058ed 55%, #9864f5 100%) !important;
+  color: #fff !important;
+  border: 1px solid rgba(190, 169, 255, .30) !important;
+  border-radius: 999px !important;
+  box-shadow: 0 7px 24px rgba(112, 76, 224, .30) !important;
+  transition: filter .18s ease, box-shadow .18s ease, transform .18s ease;
+}
+
+.fs-cta.fs-cta--appearance-primary:hover {
+  filter: brightness(1.08);
+  box-shadow: 0 9px 30px rgba(139, 92, 246, .42) !important;
+}
+
+.fs-cta.fs-cta--appearance-primary:focus-visible {
+  outline: 2px solid var(--clip-cyan) !important;
+  outline-offset: 3px;
+}
+
+/* Otros botones visibles dentro del checkout: forma redondeada,
+   sin forzar colores en botones de terceros/iframes. */
+.fs-checkout-form button:not(.fs-cta),
+.fs-checkout-form [role="button"] {
+  border-radius: 9px;
+}
+
+/* Resumen de compra */
+.fs-cart-header,
+.fs-cart-header__body {
+  color: var(--clip-text) !important;
+}
+
+.fs-cart-header__body {
+  background: var(--clip-surface) !important;
+  border: 1px solid var(--clip-border) !important;
+  border-radius: 12px !important;
+}
+
+/* Texto y enlaces */
+.fs-checkout-wrapper h1,
+.fs-checkout-wrapper h2,
+.fs-checkout-wrapper h3,
+.fs-checkout-wrapper h4,
+.fs-checkout-wrapper strong,
+.fs-cart-header strong {
+  color: #fff;
+}
+
+.fs-checkout-wrapper a {
+  color: var(--clip-cyan);
+}
+
+.fs-checkout-wrapper a:hover {
+  color: #a5f3fc;
+}
+
+.fs-checkout-wrapper hr {
+  border-color: rgba(139, 92, 246, .22) !important;
+}
+
+/* Selección y scrollbar */
+::selection {
+  color: #fff;
+  background: rgba(139, 92, 246, .42);
+}
+
+* {
+  scrollbar-color: #514b79 #11162a;
+  scrollbar-width: thin;
+}
+
+*::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+
+*::-webkit-scrollbar-track {
+  background: #11162a;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: #514b79;
+  border: 2px solid #11162a;
+  border-radius: 99px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: #7565b5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: .01ms !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
