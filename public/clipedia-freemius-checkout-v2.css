@@ -1,0 +1,227 @@
+/*
+  CLIPEDIA · FREEMIUS CHECKOUT v2
+  Ajustado a la captura real y a la estructura DOM inspeccionada.
+  Mantiene intactos el grid de Freemius y los iframes de Stripe/PayPal.
+*/
+
+:root {
+  color-scheme: dark;
+  --clip-bg: #080b18;
+  --clip-panel: #10162a;
+  --clip-panel-2: #151c34;
+  --clip-field: #0c1224;
+  --clip-border: rgba(139, 92, 246, .30);
+  --clip-border-focus: #8b5cf6;
+  --clip-text: #eef1ff;
+  --clip-muted: #a5afca;
+  --clip-placeholder: #7783a5;
+  --clip-violet: #7655e8;
+  --clip-violet-light: #9564f5;
+  --clip-cyan: #22d3ee;
+  --clip-green: #6ee7b7;
+}
+
+/* Fondo de la página y shells exteriores de Freemius.
+   Se incluyen raíces habituales para cubrir las franjas claras exteriores. */
+html,
+body,
+body > div,
+#app,
+#root,
+main {
+  min-height: 100%;
+  background-color: var(--clip-bg) !important;
+  color: var(--clip-text);
+  color-scheme: dark;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+/* Área principal del checkout */
+.fs-checkout-wrapper,
+.fs-checkout-wrapper--is-independent,
+.fs-checkout-wrapper--is-full-size,
+#mode,
+.fs-checkout-form__details,
+.fs-checkout-form__inner,
+.fs-checkout-form {
+  background-color: transparent !important;
+  color: var(--clip-text) !important;
+}
+
+/* No tocar dimensiones, grid, columnas ni márgenes estructurales. */
+.fs-checkout-form--is-two-column {
+  color: var(--clip-text);
+}
+
+/* Campos: el borde y el fondo van SOLO en el contenedor exterior.
+   El control-slot está anidado dentro y debe permanecer transparente. */
+.fs-input-container {
+  color: var(--clip-text) !important;
+}
+
+.fs-input-container__label {
+  color: #f0f2ff !important;
+  font-weight: 600 !important;
+}
+
+.fs-input-container__control {
+  background: var(--clip-field) !important;
+  border: 1px solid var(--clip-border) !important;
+  border-radius: 9px !important;
+  box-shadow: none !important;
+  color: var(--clip-text) !important;
+  overflow: hidden;
+}
+
+.fs-input-container__control:focus-within {
+  border-color: var(--clip-border-focus) !important;
+  box-shadow: 0 0 0 2px rgba(139, 92, 246, .14) !important;
+}
+
+/* Evita el segundo recuadro/línea interior que se veía en la captura. */
+.fs-input-container__control-slot {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+.fs-input-container__control-slot input,
+.fs-input-container__control-slot select,
+.fs-input-container__control-slot textarea,
+.fs-input-container input,
+.fs-input-container select,
+.fs-input-container textarea {
+  background: transparent !important;
+  color: var(--clip-text) !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  outline: 0;
+  caret-color: var(--clip-cyan);
+}
+
+.fs-input-container input::placeholder,
+.fs-input-container textarea::placeholder {
+  color: var(--clip-placeholder) !important;
+  opacity: 1 !important;
+}
+
+.fs-input-container input:-webkit-autofill,
+.fs-input-container input:-webkit-autofill:hover,
+.fs-input-container input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--clip-text) !important;
+  -webkit-box-shadow: 0 0 0 1000px var(--clip-field) inset !important;
+  caret-color: var(--clip-cyan);
+}
+
+.fs-input-container__valid-icon {
+  color: var(--clip-green) !important;
+}
+
+/* Mensajes de validación: legibles, sin convertirlos en cajas decorativas. */
+.fs-input-container__error,
+.fs-input-container__validation,
+.fs-input-container [class*="error"],
+.fs-input-container [class*="invalid"] {
+  color: #fda4af;
+}
+
+/* Métodos de pago: solo el contenedor exterior, sin interferir con iframes. */
+.fs-checkout-form [class*="payment-method"],
+.fs-checkout-form [class*="payment-method"] label {
+  color: var(--clip-text);
+}
+
+/* Resumen de compra */
+.fs-cart-header,
+.fs-cart-header__body {
+  color: var(--clip-text) !important;
+}
+
+.fs-cart-header__body {
+  background: var(--clip-panel) !important;
+  border: 1px solid var(--clip-border) !important;
+  border-radius: 12px !important;
+}
+
+/* Botón principal */
+.fs-cta.fs-cta--appearance-primary {
+  background: linear-gradient(105deg, #6650df 0%, #8058ed 55%, #9864f5 100%) !important;
+  color: #fff !important;
+  border: 1px solid rgba(190, 169, 255, .28) !important;
+  border-radius: 999px !important;
+  box-shadow: 0 7px 24px rgba(112, 76, 224, .28) !important;
+  transition: filter .18s ease, box-shadow .18s ease;
+}
+
+.fs-cta.fs-cta--appearance-primary:hover {
+  filter: brightness(1.08);
+  box-shadow: 0 9px 28px rgba(139, 92, 246, .40) !important;
+}
+
+.fs-cta.fs-cta--appearance-primary:focus-visible {
+  outline: 2px solid var(--clip-cyan) !important;
+  outline-offset: 3px;
+}
+
+/* Texto y enlaces */
+.fs-checkout-wrapper h1,
+.fs-checkout-wrapper h2,
+.fs-checkout-wrapper h3,
+.fs-checkout-wrapper h4,
+.fs-checkout-wrapper strong,
+.fs-cart-header strong {
+  color: #fff;
+}
+
+.fs-checkout-wrapper a {
+  color: var(--clip-cyan);
+}
+
+.fs-checkout-wrapper a:hover {
+  color: #a5f3fc;
+}
+
+.fs-checkout-wrapper hr {
+  border-color: rgba(139, 92, 246, .22) !important;
+}
+
+/* Selección y scrollbar */
+::selection {
+  color: #fff;
+  background: rgba(139, 92, 246, .42);
+}
+
+* {
+  scrollbar-color: #514b79 #11162a;
+  scrollbar-width: thin;
+}
+
+*::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+
+*::-webkit-scrollbar-track {
+  background: #11162a;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: #514b79;
+  border: 2px solid #11162a;
+  border-radius: 99px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: #7565b5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: .01ms !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
