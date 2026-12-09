@@ -25,7 +25,7 @@ function PaddlePlusCheckoutButton({ plan, className, children }: Props) {
   const confirming = useRef(false);
 
   const configured = Boolean(PRICE[plan] && TOKEN);
-  const mailto = `mailto:${MAIL}?subject=${encodeURIComponent(`Quiero Clipedia Plus ${plan} (beta privada)`)}`;
+  const mailto = `mailto:${MAIL}?subject=${encodeURIComponent(`Quiero Clipedia Plus ${plan}`)}`;
 
   // Sólo corre cuando Paddle avisó checkout.completed. El acceso lo decide el servidor.
   const confirmPayment = useCallback(async () => {

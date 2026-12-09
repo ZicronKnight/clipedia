@@ -482,7 +482,7 @@ export default function Converter() {
       )}
       {isPlus && BETA_PLUS_UNLOCK && (
         <p className="rounded-2xl border border-cyan-500/25 bg-cyan-500/5 px-3.5 py-2.5 text-[10px] font-semibold text-cyan-200">
-          🎁 Beta privada: todas las calidades desbloqueadas.
+          ✨ Plus: todas las calidades desbloqueadas.
         </p>
       )}
 

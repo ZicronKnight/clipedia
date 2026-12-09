@@ -200,3 +200,8 @@ sfx-manifest.json
 *.mjs
 cloudflared.exe
 .env.local
+
+*.mjs
+*.bak-*
+*WhatsApp*
+IMG-*-WA*

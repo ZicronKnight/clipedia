@@ -1910,7 +1910,7 @@ className={`relative rounded-xl border p-2.5 text-left transition ${sel ? 'borde
 );
 })}
 </div>
-{isPlus && (<p className="text-[10px] text-amber-200">🎁 Beta privada: modelos Plus desbloqueados temporalmente.</p>)}
+
 <label className="block text-xs font-semibold text-slate-300">{t('studio.subs.lang')}
 <select value={lang} onChange={(e) => setLang(e.target.value as AsrLanguage)} className="mt-1 w-full rounded-lg bg-slate-800 px-2 py-2 text-sm text-slate-200 outline-none focus:ring-2 focus:ring-fuchsia-400">
 {ASR_LANGS.map((l) => (<option key={l.id} value={l.id}>{l.label}</option>))}

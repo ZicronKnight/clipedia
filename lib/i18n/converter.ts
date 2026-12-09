@@ -75,7 +75,7 @@ const es = {
     only: 'Solo Plus',
     unlock: 'Desbloquear con Plus',
     see: 'Ver Plus',
-    beta: 'Beta privada: Plus desbloqueado',
+    beta: 'Plus desbloqueado',
     formats: '1080p, 4K, WAV, FLAC y M4A. Sin marcas, sin límites.',
   },
   info: {
@@ -227,7 +227,7 @@ const en: ConverterDict = {
     only: 'Plus only',
     unlock: 'Unlock with Plus',
     see: 'See Plus',
-    beta: 'Private beta: Plus unlocked',
+    beta: 'Plus unlocked',
     formats: '1080p, 4K, WAV, FLAC and M4A. No watermarks, no limits.',
   },
   info: {
@@ -377,7 +377,7 @@ const pt: ConverterDict = {
     only: 'Só Plus',
     unlock: 'Liberar com Plus',
     see: 'Ver Plus',
-    beta: 'Beta privado: Plus liberado',
+    beta: 'Plus liberado',
     formats: '1080p, 4K, WAV, FLAC e M4A. Sem marcas, sem limites.',
   },
   info: {
@@ -527,7 +527,7 @@ const ja: ConverterDict = {
     only: 'Plus 限定',
     unlock: 'Plus で解放',
     see: 'Plus を見る',
-    beta: '限定ベータ：Plus 解放中',
+    beta: 'Plus 解放中',
     formats: '1080p・4K・WAV・FLAC・M4A。水印なし、制限なし。',
   },
   info: {
