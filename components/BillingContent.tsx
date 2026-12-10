@@ -77,19 +77,19 @@ export default function BillingContent() {
         .order('updated_at', { ascending: false }).limit(1).maybeSingle(),
       supabase.from('fs_entitlements')
         .select('id,fs_license_id,fs_plan_id,fs_pricing_id,type,expiration,is_canceled,updated_at')
-        .order('updated_at', { ascending: false }).limit(8),
+        .eq('user_id', auth.user.id)
+        .order('updated_at', { ascending: false })
+        .limit(8),
     ]);
 
-    const p = (paddleRes?.data as Sub) || null;
+    const p = (paddleRes?.data as Sub | null) || null;
     const fsRows = (fsRes?.data as FsEnt[] | null) || [];
     const nowMs = Date.now();
-    const isActiveRow = (r: FsEnt) => !r.is_canceled && (!r.expiration || Date.parse(r.expiration) > nowMs);
-    // Preferimos una licencia activa; si no hay, la más reciente (cancelada/vencida)
-    // para que el estado de cancelación sea visible en lugar de quedar tapado.
-    const f = fsRows.find(isActiveRow) || fsRows[0] || null;
-    const fActive = !!f && !f.is_canceled && (!f.expiration || new Date(f.expiration).getTime() > Date.now());
-
-    if (fActive) { setEnt(f); setSub(null); setProvider('freemius'); setState('ok'); return; }
+    const vigente = (r: FsEnt) => !r.expiration || Date.parse(r.expiration) > nowMs;
+    const fActive = fsRows.find((r) => !r.is_canceled && vigente(r)) || null;
+    const f = fActive || fsRows.find(vigente) || fsRows[0] || null;
+    if (fsRes?.error) setNote(fsRes.error.message);
+    if (fActive) { setEnt(fActive); setSub(null); setProvider('freemius'); setState('ok'); return; }
     if (p) { setSub(p); setEnt(null); setProvider('paddle'); setState('ok'); return; }
     if (f) { setEnt(f); setSub(null); setProvider('freemius'); setState('ok'); return; }
     setState('nosub');
