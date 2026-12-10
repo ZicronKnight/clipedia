@@ -92,6 +92,9 @@ export default function BillingContent() {
     if (fActive) { setEnt(fActive); setSub(null); setProvider('freemius'); setState('ok'); return; }
     if (p) { setSub(p); setEnt(null); setProvider('paddle'); setState('ok'); return; }
     if (f) { setEnt(f); setSub(null); setProvider('freemius'); setState('ok'); return; }
+    if (!fsRes?.error) {
+      setNote('diag · fs=' + fsRows.length + ' · paddle=' + (p ? 1 : 0) + ' · uid=' + auth.user.id.slice(0, 8));
+    }
     setState('nosub');
   }, []);
 
@@ -180,7 +183,8 @@ export default function BillingContent() {
       <p className="text-[10px] font-semibold uppercase tracking-[.2em] text-violet-300">{t('account.eyebrow')}</p>
       <h1 className="mt-3 text-3xl font-semibold tracking-[-.04em] text-white">{t('account.nosub_title')}</h1>
       <div className={card + ' mt-6'}>
-        <p className="text-[13px] leading-6 text-slate-400">{t('account.nosub_body')}</p>
+<p className="text-[13px] leading-6 text-slate-400">{t('account.nosub_body')}</p>
+        {note && <p className="mt-3 break-all text-[11px] text-rose-300">{note}</p>}
         <Link href="/plus" className="mt-4 inline-block rounded-full border border-violet-300/30 bg-violet-400/[0.08] px-5 py-2.5 text-[12px] font-medium text-violet-100">{t('account.nosub_cta')}</Link>
       </div>
     </div>
