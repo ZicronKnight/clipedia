@@ -1486,7 +1486,7 @@ function requestFilmstripFrame(assetId: string, url: string, time: number, key: 
 }
 
 type TrimDrag = { id: string; edge: 'start' | 'end'; startX: number; origStart: number; origEnd: number };
-type MoveDrag = { id: string; startX: number; active: boolean; groupIds: string[] };
+type MoveDrag = { id: string; startX: number; startY: number; active: boolean; groupIds: string[] };
 type OverlayDragItem = { id: string; type: 'text' | 'image' | 'audio' | 'video'; origStart: number; origEnd: number; origDuration?: number; origOffset?: number; origKind?: 'texto' | 'subtitulo'; origLaneId?: string };
 type OverlayTimeDrag = { id: string; type: 'text' | 'image' | 'audio' | 'video'; mode: 'move' | 'start' | 'end' | 'lane'; startX: number; origStart: number; origEnd: number; origDuration?: number; origOffset?: number; group?: OverlayDragItem[] };
 type PanDrag = { id: string; startX: number; startY: number; origX: number; origY: number };
@@ -4917,11 +4917,11 @@ const partB: AudioTrack = { ...track, id: uid(), start: currentTime, duration: g
     setSelectedId(clip.id); setSelectedImageId(null); setSelectedTextId(null); setSelectedAudioId(null); setSelectedVoId(null);
     setFocusedLaneId('main');
     const dragGroupIds = next.includes(clip.id) ? next : [clip.id];
-    moveDragRef.current = { id: clip.id, startX: e.clientX, active: false, groupIds: dragGroupIds };
+    moveDragRef.current = { id: clip.id, startX: e.clientX, startY: e.clientY, active: false, groupIds: dragGroupIds };
   }
   function moveMoveDrag(e: React.PointerEvent) {
     const d = moveDragRef.current; if (!d) return;
-    if (!d.active) { if (Math.abs(e.clientX - d.startX) < DRAG_THRESHOLD) return; d.active = true; setDraggingId(d.id); }
+    if (!d.active) { if (Math.hypot(e.clientX - d.startX, e.clientY - d.startY) < DRAG_THRESHOLD) return; d.active = true; setDraggingId(d.id); liftedRef.current = true; clearLongPress(); }
     const rowKey = laneRowUnderPointer(e);
     const fam = rowKey ? rowKey.slice(0, rowKey.indexOf(':')) : '';
     const lid = rowKey ? rowKey.slice(rowKey.indexOf(':') + 1) : '';
@@ -4949,7 +4949,7 @@ const partB: AudioTrack = { ...track, id: uid(), start: currentTime, duration: g
   function endMoveDrag() {
     const d = moveDragRef.current;
     const cc = crossConvertRef.current;
-    moveDragRef.current = null; setDraggingId(null);
+    moveDragRef.current = null; setDraggingId(null); liftedRef.current = false;
     setBlockLane(null);
     if (dragBlocked) setDragBlocked(false);
     if (cc) setCrossConvert(null);
@@ -8669,10 +8669,10 @@ title={sh === 'none' ? 'Rectangular' : sh === 'round' ? 'Bordes redondeados' : '
       }
     }}
     onPointerMoveCapture={(e) => {
-      if (longPressTimerRef.current) {
-        const dist = Math.hypot(e.clientX - longPressStartRef.current.x, e.clientY - longPressStartRef.current.y);
-        if (dist > 6) clearLongPress();
-      }
+      if (!longPressTimerRef.current) return;
+   if (moveDragRef.current || overlayTimeDragRef.current || trimDragRef.current) { clearLongPress(); return; }
+   const dist = Math.hypot(e.clientX - longPressStartRef.current.x, e.clientY - longPressStartRef.current.y);
+   if (dist > 6) clearLongPress();
     }}
     onPointerUpCapture={() => clearLongPress()}
     onPointerCancelCapture={() => clearLongPress()}
@@ -8792,7 +8792,7 @@ title={sh === 'none' ? 'Rectangular' : sh === 'round' ? 'Bordes redondeados' : '
                 const hasTransition = c.transition && c.transition.type !== 'none' && i < clips.length - 1;
                 return (
                   <React.Fragment key={c.id}>
-                    <div draggable={false} data-timeline-event="true" data-clip-item={`clip:${c.id}`} onPointerDown={(e) => startMoveDrag(e, c)} onPointerMove={moveMoveDrag} onPointerUp={endMoveDrag} onPointerCancel={endMoveDrag} style={{ left: videoStarts[i] * pps, width: Math.max(effLen(c) * pps - 2, 8) }} className={`absolute bottom-1 top-1 select-none touch-pan-y overflow-hidden rounded-md border px-2 py-1 ${draggingId === c.id ? 'cursor-grabbing border-cyan-300 bg-cyan-500/30 opacity-60 ring-2 ring-cyan-300' : isEventSelected(c.id) ? 'cursor-grab border-violet-400 bg-violet-500/20 ring-1 ring-violet-400' : i === activeIndex ? 'cursor-grab border-cyan-400 bg-cyan-500/20' : 'cursor-grab border-slate-600 bg-gradient-to-br from-cyan-500/10 to-violet-500/10'}`}>
+                    <div draggable={false} data-timeline-event="true" data-clip-item={`clip:${c.id}`} onPointerDown={(e) => startMoveDrag(e, c)} onPointerMove={moveMoveDrag} onPointerUp={endMoveDrag} onPointerCancel={endMoveDrag} style={{ left: videoStarts[i] * pps, width: Math.max(effLen(c) * pps - 2, 8) }} className={`absolute bottom-1 top-1 select-none touch-none overflow-hidden rounded-md border px-2 py-1 ${draggingId === c.id ? 'cursor-grabbing border-cyan-300 bg-cyan-500/30 opacity-60 ring-2 ring-cyan-300' : isEventSelected(c.id) ? 'cursor-grab border-violet-400 bg-violet-500/20 ring-1 ring-violet-400' : i === activeIndex ? 'cursor-grab border-cyan-400 bg-cyan-500/20' : 'cursor-grab border-slate-600 bg-gradient-to-br from-cyan-500/10 to-violet-500/10'}`}>
                                             <ClipFilmstrip clip={c} trackStart={videoStarts[i]} pps={pps} scrollRef={timelineScrollRef} />
 <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-slate-950/70 via-slate-950/25 to-slate-950/70" />
 {blendLen(i) > 0 && (
