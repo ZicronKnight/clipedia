@@ -1959,6 +1959,30 @@ export default function Studio() {
   const [playhead, setPlayhead] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [dragOver, setDragOver] = useState(false);
+  const [fileDropLane, setFileDropLane] = useState<{ laneKey: string; ok: boolean; warn?: boolean; msg?: string; l: number; t: number; w: number; h: number } | null>(null);
+  const [dragBlocked, setDragBlocked] = useState(false);
+  const [blockLane, setBlockLane] = useState<{ laneKey: string; msg: string; l: number; t: number; w: number; h: number } | null>(null);
+  const [, setDragProbeTick] = useState(0);
+  const dragSizeProbeRef = useRef<{ sig: string; maxBytes: number | null }>({ sig: '', maxBytes: null });
+  const noDropCursor = dragBlocked || (fileDropLane ? !fileDropLane.ok : false);
+
+  // Cursor de prohibido mientras un clip interno sobrevuela una pista que no es de su familia.
+  useEffect(() => {
+    const ID = 'clipedia-nodrop-cursor';
+    if (!noDropCursor) { document.getElementById(ID)?.remove(); return; }
+    let el = document.getElementById(ID) as HTMLStyleElement | null;
+    if (!el) { el = document.createElement('style'); el.id = ID; document.head.appendChild(el); }
+    el.textContent = '*,*::before,*::after{cursor:not-allowed !important}';
+    return () => { document.getElementById(ID)?.remove(); };
+  }, [noDropCursor]);
+
+  // Si el arrastre muere fuera de la ventana, ningún resaltado queda pegado.
+  useEffect(() => {
+    const clear = () => { setFileDropLane(null); setBlockLane(null); setDragOver(false); setDragBlocked(false); dragDepthRef.current = 0; dragSizeProbeRef.current = { sig: '', maxBytes: null }; };
+    window.addEventListener('dragend', clear);
+    window.addEventListener('drop', clear);
+    return () => { window.removeEventListener('dragend', clear); window.removeEventListener('drop', clear); };
+  }, []);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedImageId, setSelectedImageId] = useState<string | null>(null);
   const [selectedTextId, setSelectedTextId] = useState<string | null>(null);
@@ -2066,6 +2090,9 @@ const ghostWRef = useRef(120);
 const ghostRef = useRef<HTMLDivElement | null>(null);
 const [ghost, setGhost] = useState<{ x: number; y: number; w: number; label: string; cls: string } | null>(null);
 const [dropPreview, setDropPreview] = useState<{ laneKey: string; start: number; end: number; snapped: boolean } | null>(null);
+  const [crossConvert, setCrossConvert] = useState<{ kind: 'toOverlay' | 'toMain'; itemId: string; laneKey: string; time: number } | null>(null);
+  const crossConvertRef = useRef<{ kind: 'toOverlay' | 'toMain'; itemId: string; laneKey: string; time: number } | null>(null);
+  crossConvertRef.current = crossConvert;
 const [clipboardItem, setClipboardItem] = useState<
   | { kind: 'clip'; data: Clip }
   | { kind: 'image'; data: ImageOverlay }
@@ -3175,6 +3202,10 @@ setSelectedId(null);
         v.pause();
         v.removeAttribute('src');
         v.load();
+        // Sin esto, bindVideoToClip cree que el src sigue puesto y no lo reasigna.
+        delete v.dataset.clipId;
+        delete v.dataset.clipSrc;
+        v.style.opacity = '1';
       }
     }
   }, [clips.length]);
@@ -3285,7 +3316,7 @@ const src = previewSrc(clip);
 applyClipVisualsToDom(clip);
 
 if (v.dataset.clipId !== clip.id || v.dataset.clipSrc !== src) {
-const sameSrc = v.dataset.clipSrc === src;
+const sameSrc = v.dataset.clipSrc === src && !!v.getAttribute('src');
 v.dataset.clipId = clip.id;
 v.dataset.clipSrc = src;
 if (!sameSrc) {
@@ -4503,12 +4534,369 @@ const partB: AudioTrack = { ...track, id: uid(), start: currentTime, duration: g
 // el liberado conserva su posición manual.
     }
   }
+  // ===== V1 ⇄ V2: el mismo material cambia de naturaleza al soltarlo =====
+  // ===== V1 ⇄ V2: el material cambia de naturaleza y su audio imantado viaja con él =====
+  async function convertMainClipToOverlay(clipId: string, laneId: string, desiredTime: number) {
+    const c = clipsRef.current.find((x) => x.id === clipId);
+    if (!c) return;
+    const pesoClip = c.bytes ?? clipBlobMap.get(c.id)?.size ?? 0;
+    if (pesoClip > EXTRACT_THRESHOLD) {
+      showToast(`⚠️ "${c.name}" pesa ${(pesoClip / 1073741824).toFixed(2)} GB: las capas se cargan enteras en memoria al exportar. Los archivos grandes viven en V1, que los lee por fragmentos.`, 'warn', 10000);
+      return;
+    }
+    const span = Math.max(MIN_OVERLAY_LEN, c.trimEnd - c.trimStart);
+    const sibs = getSiblingsIntervals('video', laneId, new Set());
+    const { start } = resolveMagneticSlot(Math.max(0, desiredTime), span, sibs, [0, playheadRef.current, ...videoStartsRef.current], 10 / pps);
+    const meta = await probeVideoMeta(c.url);
+    const laneIdx = Math.max(0, laneList('video').findIndex((l) => l.id === laneId));
+    const linked = audioTracksRef.current.find((t) => t.sourceVideoId === c.id && !t.released);
+    const voId = uid();
+    // El PCM queda guardado bajo el id de la capa: el viaje de vuelta no re-decodifica.
+    if (linked) {
+      const raw = audioDataMap.get(linked.id) || audioDataMap.get(c.id);
+      if (raw) audioDataMap.set(voId, raw);
+    }
+    const vo: VideoOverlay = {
+      id: voId, assetId: c.assetId, name: c.name, url: c.url,
+      start, end: start + span, offset: c.trimStart,
+      x: REF_WIDTH * 0.5, y: REF_HEIGHT * 0.5, size: 100,
+      rotate: c.rotate, fadeIn: c.fadeIn, fadeOut: c.fadeOut,
+      muted: linked ? linked.muted : c.muted,
+      volume: linked ? linked.volume : (c.volume ?? 1),
+      shape: 'none', hasAudio: linked ? true : c.hasAudio,
+      srcW: meta.width || 16, srcH: meta.height || 9, laneId, lane: laneIdx,
+    };
+    setClips((prev) => prev.filter((x) => x.id !== c.id));
+    setVideoOverlays((prev) => [...prev, vo]);
+    // La pista imantada desaparece: ahora el audio vive dentro de la capa.
+    // Las liberadas siguen siendo independientes por decisión del usuario.
+    setAudioTracks((prev) => prev
+      .filter((t) => !(t.sourceVideoId === c.id && !t.released))
+      .map((t) => (t.sourceVideoId === c.id ? { ...t, sourceVideoId: undefined } : t)));
+    selectOnly(vo.id, 'video');
+    requestAnimationFrame(() => seek(start + 0.02));
+    const laneName = timelineLanes.find((l) => l.id === laneId)?.name || 'V2';
+    showToast(linked
+      ? `🎞️ "${c.name}" ahora es capa en ${laneName} · su audio viaja integrado en la capa`
+      : `🎞️ "${c.name}" ahora es capa en ${laneName}`, 'info', 5200);
+  }
+
+  async function convertOverlayToMainClip(voId: string, desiredTime: number) {
+    const vo = videoOverlaysRef.current.find((v) => v.id === voId);
+    if (!vo) return;
+    const span = Math.max(MIN_LEN, vo.end - vo.start);
+    const asset = vo.assetId ? await getAsset(vo.assetId).catch(() => null) : null;
+    const meta = await probeVideoMeta(vo.url);
+    const fileDur = meta.duration > 0 && Number.isFinite(meta.duration) ? meta.duration : vo.offset + span;
+    const trimStart = clamp(vo.offset, 0, Math.max(0, fileDur - MIN_LEN));
+    const trimEnd = clamp(vo.offset + span, trimStart + MIN_LEN, fileDur);
+    const stashed = audioDataMap.get(vo.id);
+    const heavy = (asset?.size ?? 0) > SKIP_HEAVY_BYTES;
+    const dec = stashed || heavy ? null : await extractAudioFromVideo(vo.url);
+    const raw = stashed || (dec ? { channelData: dec.channelData, sampleRate: dec.sampleRate } : null);
+    const willLink = vo.hasAudio !== false && (!!raw || heavy || vo.hasAudio === true);
+    const newId = uid();
+    if (asset) clipBlobMap.set(newId, asset);
+    const clip: Clip = {
+      id: newId, assetId: vo.assetId, name: vo.name, url: vo.url,
+      duration: fileDur, trimStart, trimEnd, rotate: vo.rotate, speed: 1,
+      fadeIn: vo.fadeIn, fadeOut: vo.fadeOut,
+      muted: willLink ? true : false,
+      volume: vo.volume ?? 1, cropX: 0.5, cropY: 0.5,
+      hasAudio: vo.hasAudio === false ? false : true,
+      bytes: asset?.size, transition: { type: 'none', duration: 0 },
+    };
+    const loc = locateVideo(Math.max(0, desiredTime), clipsRef.current, videoStartsRef.current);
+    const insertIdx = clipsRef.current.length === 0 ? 0 : loc.index + 1;
+    const nextClips = [...clipsRef.current];
+    nextClips.splice(insertIdx, 0, clip);
+    let acc = 0;
+    for (let i = 0; i < insertIdx; i++) {
+      const tr = nextClips[i].transition;
+      const d = tr && tr.type !== 'none'
+        ? clamp(tr.duration, 0, Math.min(effLen(nextClips[i]), effLen(nextClips[i + 1])))
+        : 0;
+      acc += effLen(nextClips[i]) - d;
+    }
+    setVideoOverlays((prev) => prev.filter((v) => v.id !== voId));
+    setClips(nextClips);
+    // El audio reaparece imantado al clip, con el volumen y el mute que traía la capa.
+    if (willLink) {
+      const tid = uid();
+      if (raw) audioDataMap.set(tid, raw);
+      setAudioTracks((prev) => [...prev, {
+        id: tid, assetId: vo.assetId, name: `Audio de ${vo.name}`, url: vo.url,
+        duration: fileDur, offset: 0, start: 0,
+        volume: vo.volume ?? 1, fadeIn: 0, fadeOut: 0, muted: vo.muted,
+        peaks: raw ? getPeaksForSegment(tid, 0, fileDur) : Array(WAVEFORM_SAMPLES).fill(0),
+        sourceVideoId: newId, released: false, laneId: activeLaneIds.audio,
+      }]);
+    }
+    selectOnly(newId, 'clip');
+    requestAnimationFrame(() => seek(acc + 0.02));
+    showToast(`🎬 "${vo.name}" volvió a V1${willLink ? ' · su audio reaparece imantado en la pista' : ''}`, 'info', 5200);
+  }
+
+  function laneRectFromKey(laneKey: string) {
+    const row = document.querySelector('[data-lanerow="' + laneKey + '"]') as HTMLElement | null;
+    if (!row) return null;
+    const r = row.getBoundingClientRect();
+    return { laneKey, l: r.left, t: r.top, w: r.width, h: r.height };
+  }
+
+  // El navegador oculta los File durante dragover, pero Chromium expone la entrada
+  // del sistema de archivos: alcanza para leer el peso antes de soltar. Si no se
+  // puede, la pista avisa el límite en ámbar y el desvío a V1 ocurre igual al soltar.
+  function probeDragSizes(e: React.DragEvent) {
+    const items = Array.from(e.dataTransfer.items || []).filter((i) => i.kind === 'file');
+    const sig = items.length + '|' + items.map((i) => i.type).join(',');
+    if (dragSizeProbeRef.current.sig === sig) return;
+    dragSizeProbeRef.current = { sig, maxBytes: null };
+    const entries: any[] = [];
+    for (const it of items) {
+      try { const en = (it as any).webkitGetAsEntry?.(); if (en && en.isFile) entries.push(en); } catch {}
+    }
+    if (!entries.length) return;
+    let remaining = entries.length;
+    let max = 0;
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      if (dragSizeProbeRef.current.sig !== sig) return;
+      dragSizeProbeRef.current = { sig, maxBytes: max > 0 ? max : null };
+      setDragProbeTick((v) => v + 1);
+    };
+    const timer = window.setTimeout(finish, 700);
+    const one = () => { remaining -= 1; if (remaining <= 0) finish(); };
+    for (const en of entries) {
+      try { en.file((f: File) => { max = Math.max(max, f.size || 0); one(); }, one); }
+      catch { one(); }
+    }
+  }
+
   function hasFiles(e: React.DragEvent) { return Array.from(e.dataTransfer.types).includes('Files'); }
-  function onDragEnter(e: React.DragEvent) { if (!hasFiles(e)) return; e.preventDefault(); dragDepthRef.current += 1; setDragOver(true); }
-  function onDragOver(e: React.DragEvent) { if (!hasFiles(e)) return; e.preventDefault(); }
-  function onDragLeave(e: React.DragEvent) { if (!hasFiles(e)) return; dragDepthRef.current -= 1; if (dragDepthRef.current <= 0) { dragDepthRef.current = 0; setDragOver(false); } }
-  function onDrop(e: React.DragEvent) { if (!hasFiles(e)) return; e.preventDefault(); dragDepthRef.current = 0; setDragOver(false); addFiles(e.dataTransfer.files); }
-  function startTrimDrag(e: React.PointerEvent, clip: Clip, edge: 'start' | 'end') { e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); trimDragRef.current = { id: clip.id, edge, startX: e.clientX, origStart: clip.trimStart, origEnd: clip.trimEnd }; }
+
+  // Qué clase de archivo viene en el arrastre (los MIME se leen en dragover; los File sólo en drop).
+  function dragKinds(e: React.DragEvent) {
+    const types = Array.from(e.dataTransfer.items || []).filter((i) => i.kind === 'file').map((i) => i.type || '');
+    if (!types.length || types.every((t) => !t)) return { video: true, image: true, audio: true, any: true };
+    return {
+      video: types.some((t) => t.startsWith('video/')),
+      image: types.some((t) => t.startsWith('image/')),
+      audio: types.some((t) => t.startsWith('audio/')),
+      any: false,
+    };
+  }
+
+  function fileLaneAccepts(laneKey: string, k: { video: boolean; image: boolean; audio: boolean; any: boolean }) {
+    const fam = laneKey.slice(0, laneKey.indexOf(':'));
+    if (k.any) return fam === 'video' || fam === 'image' || fam === 'audio';
+    if (fam === 'video') return k.video;
+    if (fam === 'image') return k.image;
+    if (fam === 'audio') return k.audio;
+    return false;
+  }
+
+  // Familias válidas para un clip que YA vive en la timeline (texto ↔ subtítulo sigue permitido).
+  function dragAcceptsLane(type: 'text' | 'image' | 'audio' | 'video', fam: string, laneId: string) {
+    if (!fam || !laneId) return true;
+    if (type === 'audio') return fam === 'audio' && laneList('audio').some((l) => l.id === laneId);
+    if (type === 'image') return fam === 'image' && laneList('image').some((l) => l.id === laneId);
+    if (type === 'video') return fam === 'video' && laneId !== 'main' && laneList('video').some((l) => l.id === laneId);
+    return (fam === 'text' || fam === 'subtitle') && laneList(fam === 'subtitle' ? 'subtitle' : 'text').some((l) => l.id === laneId);
+  }
+
+  function laneRectUnder(clientX: number, clientY: number) {
+    const el = document.elementFromPoint(clientX, clientY) as HTMLElement | null;
+    const row = el?.closest('[data-lanerow]') as HTMLElement | null;
+    if (!row || !row.dataset.lanerow) return null;
+    const r = row.getBoundingClientRect();
+    return { laneKey: row.dataset.lanerow, l: r.left, t: r.top, w: r.width, h: r.height };
+  }
+
+  function laneTail(type: 'image' | 'audio' | 'video', laneId: string) {
+    return getSiblingsIntervals(type, laneId, new Set()).reduce((m, iv) => Math.max(m, iv.e), 0);
+  }
+
+  async function addImagesToLane(files: File[], laneId: string) {
+    setActiveLaneIds((prev) => ({ ...prev, image: laneId }));
+    setFocusedLaneId(laneId);
+    const occupied = getSiblingsIntervals('image', laneId, new Set());
+    let cursor = laneTail('image', laneId);
+    for (const f of files) {
+      const url = URL.createObjectURL(f);
+      const assetId = uid();
+      try { await putAsset(assetId, f); } catch (err) { console.error('[Drop] asset imagen:', err); }
+      const duration = 5;
+      const { start } = resolveMagneticSlot(cursor, duration, occupied, [cursor], 0.05);
+      const ov: ImageOverlay = { id: uid(), assetId, name: f.name, url, start, end: start + duration, x: REF_WIDTH * 0.5, y: REF_HEIGHT * 0.5, size: 20, rotate: 0, fadeIn: 0, fadeOut: 0, laneId };
+      occupied.push({ s: start, e: start + duration });
+      occupied.sort((a, b) => a.s - b.s);
+      cursor = start + duration;
+      setImageOverlays((prev) => [...prev, ov]);
+      setSelectedImageId(ov.id);
+    }
+    const name = timelineLanes.find((l) => l.id === laneId)?.name || 'I1';
+    showToast(`🖼️ ${files.length} imagen(es) → ${name}`, 'info');
+  }
+
+  async function addAudiosToLane(files: File[], laneId: string) {
+    setActiveLaneIds((prev) => ({ ...prev, audio: laneId }));
+    setFocusedLaneId(laneId);
+    const occupied = getSiblingsIntervals('audio', laneId, new Set());
+    let cursor = laneTail('audio', laneId);
+    let ok = 0;
+    for (const f of files) {
+      const url = URL.createObjectURL(f);
+      const assetId = uid();
+      try { await putAsset(assetId, f); } catch (err) { console.error('[Drop] asset audio:', err); }
+      const dec = await decodeAudioBlob(f);
+      if (!dec) { showToast(`⚠️ No se pudo decodificar "${f.name}"`, 'warn'); continue; }
+      const { start } = resolveMagneticSlot(cursor, dec.duration, occupied, [cursor], 0.05);
+      const id = uid();
+      audioDataMap.set(id, { channelData: dec.channelData, sampleRate: dec.sampleRate });
+      const track: AudioTrack = { id, assetId, name: f.name, url, duration: dec.duration, offset: 0, start, volume: 1, fadeIn: 0, fadeOut: 0, muted: false, peaks: getPeaksForSegment(id, 0, dec.duration), released: true, laneId };
+      occupied.push({ s: start, e: start + dec.duration });
+      occupied.sort((a, b) => a.s - b.s);
+      cursor = start + dec.duration;
+      setAudioTracks((prev) => [...prev, track]);
+      setSelectedAudioId(id);
+      ok++;
+    }
+    const name = timelineLanes.find((l) => l.id === laneId)?.name || 'A1';
+    if (ok) showToast(`🎵 ${ok} audio(s) → ${name}`, 'info');
+  }
+
+  async function addVideoOverlaysToLane(files: File[], laneId: string) {
+    const pesadosDrop = files.filter((f) => f.size > EXTRACT_THRESHOLD);
+    const livianosDrop = files.filter((f) => f.size <= EXTRACT_THRESHOLD);
+    if (pesadosDrop.length) {
+      showToast(`⚠️ ${pesadosDrop.length} video(s) grande(s) van a V1: las capas se cargan enteras en memoria al exportar.`, 'warn', 9000);
+      await addFiles(pesadosDrop);
+    }
+    if (!livianosDrop.length) return;
+    files = livianosDrop;
+    setActiveLaneIds((prev) => ({ ...prev, video: laneId }));
+    setFocusedLaneId(laneId);
+    const occupied = getSiblingsIntervals('video', laneId, new Set());
+    let cursor = laneTail('video', laneId);
+    let ok = 0;
+    for (const f of files) {
+      const url = URL.createObjectURL(f);
+      const meta = await probeVideoMeta(url);
+      if (meta.duration <= 0) { showToast(`⚠️ "${f.name}" no expuso duración`, 'warn'); continue; }
+      const assetId = uid();
+      try { await putAsset(assetId, f); } catch (err) { console.error('[Drop] asset capa:', err); }
+      const dur = meta.duration;
+      const { start } = resolveMagneticSlot(cursor, dur, occupied, [cursor], 0.05);
+      const voAudio = f.size <= 300 * 1024 * 1024 ? await decodeAudioBlob(f) : null;
+      const vo: VideoOverlay = { id: uid(), assetId, name: f.name, url, start, end: start + dur, offset: 0, x: REF_WIDTH * 0.5, y: REF_HEIGHT * 0.5, size: 35, rotate: 0, fadeIn: 0, fadeOut: 0, muted: true, shape: 'none', hasAudio: !!voAudio, srcW: meta.width || 16, srcH: meta.height || 9, laneId };
+      occupied.push({ s: start, e: start + dur });
+      occupied.sort((a, b) => a.s - b.s);
+      cursor = start + dur;
+      setVideoOverlays((prev) => [...prev, vo]);
+      setSelectedVoId(vo.id);
+      ok++;
+    }
+    const name = timelineLanes.find((l) => l.id === laneId)?.name || 'V2';
+    if (ok) showToast(`🎞️ ${ok} capa(s) → ${name}`, 'info');
+  }
+
+  // El archivo va a la pista bajo el puntero. Lo que no es de esa familia sigue el ruteo normal.
+  async function addFilesToLane(files: File[], laneKey: string) {
+    const sep = laneKey.indexOf(':');
+    const fam = laneKey.slice(0, sep);
+    const laneId = laneKey.slice(sep + 1);
+    const vids = files.filter((f) => f.type.startsWith('video/'));
+    const imgs = files.filter((f) => f.type.startsWith('image/'));
+    const auds = files.filter((f) => f.type.startsWith('audio/'));
+    const otros = files.filter((f) => !f.type.startsWith('video/') && !f.type.startsWith('image/') && !f.type.startsWith('audio/'));
+    if (fam === 'video' && laneId === 'main') { await addFiles(files); return; }
+    if (fam === 'video') {
+      if (vids.length) await addVideoOverlaysToLane(vids, laneId);
+      const rest = [...imgs, ...auds, ...otros];
+      if (rest.length) await addFiles(rest);
+      return;
+    }
+    if (fam === 'image') {
+      if (imgs.length) await addImagesToLane(imgs, laneId);
+      const rest = [...vids, ...auds, ...otros];
+      if (rest.length) await addFiles(rest);
+      return;
+    }
+    if (fam === 'audio') {
+      if (auds.length) await addAudiosToLane(auds, laneId);
+      const rest = [...vids, ...imgs, ...otros];
+      if (rest.length) await addFiles(rest);
+      return;
+    }
+    await addFiles(files);
+  }
+
+  function onDragEnter(e: React.DragEvent) {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragDepthRef.current += 1;
+    setDragOver(true);
+  }
+
+  function onDragOver(e: React.DragEvent) {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    const hit = laneRectUnder(e.clientX, e.clientY);
+    if (!hit) { e.dataTransfer.dropEffect = 'copy'; setFileDropLane(null); return; }
+    const kinds = dragKinds(e);
+    const typeOk = fileLaneAccepts(hit.laneKey, kinds);
+    probeDragSizes(e);
+    const probe = dragSizeProbeRef.current;
+    const esCapa = hit.laneKey.startsWith('video:') && hit.laneKey !== 'video:main';
+    let ok = typeOk;
+    let warn = false;
+    let msg: string | undefined;
+    if (!typeOk) {
+      msg = 'Esta pista no acepta ese archivo';
+    } else if (esCapa && kinds.video) {
+      if (probe.maxBytes !== null && probe.maxBytes > EXTRACT_THRESHOLD) {
+        ok = false;
+        msg = 'Video muy pesado para capa de superposición (' + (probe.maxBytes / 1073741824).toFixed(2) + ' GB) · colocalo en V1';
+      } else if (probe.maxBytes === null) {
+        warn = true;
+        msg = 'Capa de superposición · máximo 300 MB. Si pesa más, lo mando a V1.';
+      }
+    }
+    e.dataTransfer.dropEffect = ok ? 'copy' : 'none';
+    setFileDropLane((prev) =>
+      prev && prev.laneKey === hit.laneKey && prev.ok === ok && prev.warn === warn && prev.msg === msg && Math.abs(prev.t - hit.t) < 1 && Math.abs(prev.l - hit.l) < 1
+        ? prev
+        : { ...hit, ok, warn, msg }
+    );
+  }
+
+  function onDragLeave(e: React.DragEvent) {
+    if (!hasFiles(e)) return;
+    dragDepthRef.current -= 1;
+    if (dragDepthRef.current <= 0) { dragDepthRef.current = 0; setDragOver(false); setFileDropLane(null); setBlockLane(null); dragSizeProbeRef.current = { sig: '', maxBytes: null }; }
+  }
+
+  function onDrop(e: React.DragEvent) {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragDepthRef.current = 0;
+    setDragOver(false);
+    const hit = laneRectUnder(e.clientX, e.clientY);
+    const kinds = dragKinds(e);
+    const target = hit && fileLaneAccepts(hit.laneKey, kinds) ? hit.laneKey : (fileDropLane?.ok ? fileDropLane.laneKey : null);
+    setFileDropLane(null);
+    setBlockLane(null);
+    dragSizeProbeRef.current = { sig: '', maxBytes: null };
+    const files = Array.from(e.dataTransfer.files);
+    if (!files.length) return;
+    if (target) void addFilesToLane(files, target);
+    else void addFiles(files);
+  }
+  function startTrimDrag(e: React.PointerEvent, clip: Clip, edge: 'start' | 'end') { e.preventDefault(); e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); trimDragRef.current = { id: clip.id, edge, startX: e.clientX, origStart: clip.trimStart, origEnd: clip.trimEnd }; }
   function moveTrimDrag(e: React.PointerEvent) {
     const d = trimDragRef.current; if (!d) return; const delta = (e.clientX - d.startX) / pps;
     setClips((prev) => prev.map((cl) => { if (cl.id !== d.id) return cl; if (d.edge === 'start') { const ns = Math.min(Math.max(d.origStart + delta, 0), d.origEnd - MIN_LEN); return { ...cl, trimStart: ns }; } const ne = Math.min(Math.max(d.origEnd + delta, d.origStart + MIN_LEN), cl.duration); return { ...cl, trimEnd: ne }; }));
@@ -4516,7 +4904,7 @@ const partB: AudioTrack = { ...track, id: uid(), start: currentTime, duration: g
   function endTrimDrag() { trimDragRef.current = null; }
   function startMoveDrag(e: React.PointerEvent, clip: Clip) {
     if (e.button !== 0) return;
-    e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId);
+    e.preventDefault(); e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId);
     // V1 conserva su comportamiento secuencial: la selección múltiple en esta
     // pista agrupa clips principales entre sí, sin mezclar eventos superpuestos.
     const selectedMainIds = selectedEventIds.filter((id) => clipsRef.current.some((c) => c.id === id));
@@ -4532,9 +4920,43 @@ const partB: AudioTrack = { ...track, id: uid(), start: currentTime, duration: g
     moveDragRef.current = { id: clip.id, startX: e.clientX, active: false, groupIds: dragGroupIds };
   }
   function moveMoveDrag(e: React.PointerEvent) {
-    const d = moveDragRef.current; if (!d) return; if (!d.active) { if (Math.abs(e.clientX - d.startX) < DRAG_THRESHOLD) return; d.active = true; setDraggingId(d.id); } reorderToPointer(e, d.id, d.groupIds);
+    const d = moveDragRef.current; if (!d) return;
+    if (!d.active) { if (Math.abs(e.clientX - d.startX) < DRAG_THRESHOLD) return; d.active = true; setDraggingId(d.id); }
+    const rowKey = laneRowUnderPointer(e);
+    const fam = rowKey ? rowKey.slice(0, rowKey.indexOf(':')) : '';
+    const lid = rowKey ? rowKey.slice(rowKey.indexOf(':') + 1) : '';
+    const esCapaVideo = !!rowKey && fam === 'video' && lid !== 'main' && laneList('video').some((l) => l.id === lid);
+    if (d.groupIds.length <= 1 && esCapaVideo) {
+      const cArr = clipsRef.current.find((x) => x.id === d.id);
+      const peso = cArr?.bytes ?? 0;
+      if (peso > EXTRACT_THRESHOLD) {
+        setDragBlocked(true);
+        setCrossConvert(null);
+        const r = laneRectFromKey(rowKey!);
+        if (r) setBlockLane({ ...r, msg: 'Video muy pesado para capa de superposición (' + (peso / 1073741824).toFixed(2) + ' GB) · colocalo en V1' });
+        return;
+      }
+      setDragBlocked(false);
+      setBlockLane(null);
+      setCrossConvert({ kind: 'toOverlay', itemId: d.id, laneKey: rowKey!, time: timeFromPointer(e) });
+      return;
+    }
+    if (dragBlocked) setDragBlocked(false);
+    if (blockLane) setBlockLane(null);
+    if (crossConvertRef.current) setCrossConvert(null);
+    reorderToPointer(e, d.id, d.groupIds);
   }
-  function endMoveDrag() { moveDragRef.current = null; setDraggingId(null); }
+  function endMoveDrag() {
+    const d = moveDragRef.current;
+    const cc = crossConvertRef.current;
+    moveDragRef.current = null; setDraggingId(null);
+    setBlockLane(null);
+    if (dragBlocked) setDragBlocked(false);
+    if (cc) setCrossConvert(null);
+    if (d && d.active && cc && cc.kind === 'toOverlay' && cc.itemId === d.id) {
+      void convertMainClipToOverlay(cc.itemId, cc.laneKey.slice(6), cc.time);
+    }
+  }
   function startPanDrag(e: React.PointerEvent, clip: Clip) {
     if (!isCover) return;
     if (e.button !== 0) return;
@@ -4571,7 +4993,7 @@ const partB: AudioTrack = { ...track, id: uid(), start: currentTime, duration: g
   }
   function endPanDrag() { panDragRef.current = null; }
   function startOverlayTimeDrag(e: React.PointerEvent, id: string, type: 'text' | 'image' | 'audio' | 'video', mode: OverlayTimeDrag['mode']) {
-    e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId);
+    e.preventDefault(); e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId);
     // En las pistas superpuestas se permite seleccionar eventos de distintas
     // familias (texto, imagen, video y audio) y moverlos juntos. V1 queda aparte.
     const overlaySelection = selectedEventIds.filter((selectedId) => !clipsRef.current.some((c) => c.id === selectedId));
@@ -4710,6 +5132,16 @@ let targetLaneId: string | undefined;
 let targetFam: string | undefined;
 if (d.mode === 'move' || d.mode === 'lane') {
 const rowKey = laneRowUnderPointer(e);
+      if (d.type === 'video' && d.mode === 'move' && rowKey === 'video:main' && (!d.group || d.group.length <= 1)) {
+        const t0 = Math.max(0, timeFromPointer(e));
+        setCrossConvert({ kind: 'toMain', itemId: d.id, laneKey: 'video:main', time: t0 });
+        setDropPreview({ laneKey: 'video:main', start: t0, end: t0 + (d.origEnd - d.origStart), snapped: true });
+        return;
+      }
+      if (crossConvertRef.current?.kind === 'toMain') setCrossConvert(null);
+      const dropFam = rowKey ? rowKey.slice(0, rowKey.indexOf(':')) : '';
+      const dropLaneId = rowKey ? rowKey.slice(rowKey.indexOf(':') + 1) : '';
+      setDragBlocked(!dragAcceptsLane(d.type, dropFam, dropLaneId));
 if (rowKey) {
 const sep = rowKey.indexOf(':');
 const fam = rowKey.slice(0, sep); const laneId = rowKey.slice(sep + 1);
@@ -4939,12 +5371,19 @@ subtitleEffectDur: sampleSub.subtitleEffectDur,
   }
 
   function endOverlayTimeDrag() {
+    setDragBlocked(false);
     const d = overlayTimeDragRef.current;
     overlayTimeDragRef.current = null;
     if (liftTimerRef.current) { window.clearTimeout(liftTimerRef.current); liftTimerRef.current = null; }
     liftedRef.current = false;
     setGhost(null);
     setDropPreview(null);
+    const ccMain = crossConvertRef.current;
+    if (ccMain) setCrossConvert(null);
+    if (d && d.mode === 'move' && ccMain && ccMain.kind === 'toMain' && ccMain.itemId === d.id) {
+      void convertOverlayToMainClip(ccMain.itemId, ccMain.time);
+      return;
+    }
 
     if (d && d.type === 'text' && d.mode === 'move' && (d.origKind || 'texto') === 'texto') {
       const currentTxt = textOverlaysRef.current.find((x) => x.id === d.id);
@@ -5001,10 +5440,18 @@ else updateVideoOverlay(overlayPosDragRef.current.id, { x: absX, y: absY });
 
 async function handleVoUpload(e: React.ChangeEvent<HTMLInputElement>) {
 const files = e.target.files; if (!files || files.length === 0) return;
+    const todosVo = Array.from(files);
+    const pesadosVo = todosVo.filter((f) => f.size > EXTRACT_THRESHOLD);
+    const livianosVo = todosVo.filter((f) => f.size <= EXTRACT_THRESHOLD);
+    if (pesadosVo.length) {
+      showToast(`⚠️ ${pesadosVo.length} video(s) grande(s) van a V1: las capas se cargan enteras en memoria al exportar.`, 'warn', 9000);
+      await addFiles(pesadosVo);
+    }
+    if (!livianosVo.length) { e.target.value = ''; return; }
 const laneId = activeLaneIds.video;
 const occupied = getSiblingsIntervals('video', laneId, new Set());
 let desiredStart = playheadRef.current;
-for (const f of Array.from(files)) {
+for (const f of livianosVo) {
 const url = URL.createObjectURL(f);
 const meta = await probeVideoMeta(url);
 if (meta.duration <= 0) continue;
@@ -5539,8 +5986,16 @@ captureProjectFrame(projectDuration / 2, token)
 return () => { token.cancelled = true; window.clearTimeout(timer); };
 // eslint-disable-next-line react-hooks/exhaustive-deps
 }, [showExportModal, exporting, projectDuration, clips, imageOverlays, textOverlays, videoOverlays, exportSettings.ratio, exportSettings.fit, proxyVersion]);
-function openExportModal() {
+  async function openExportModal() {
     if (projectDuration === 0) { showToast('⚠️ No hay nada en la timeline para exportar', 'warn'); return; }
+    for (const vo of videoOverlaysRef.current) {
+      const b = vo.assetId ? await getAsset(vo.assetId).catch(() => null) : null;
+      if (b && b.size > EXTRACT_THRESHOLD) {
+        showToast(`⚠️ La capa "${vo.name}" pesa ${(b.size / 1073741824).toFixed(2)} GB y el export la cargaría entera en memoria. Arrastrala a V1: ahí se lee por fragmentos.`, 'warn', 11000);
+        selectOnly(vo.id, 'video');
+        return;
+      }
+    }
     setShowExportModal(true);
   }
 
@@ -6484,7 +6939,7 @@ return css === 'none' ? undefined : css;
 const renderTextBlock = (txt: TextOverlay) => {
 const isSelected = isEventSelected(txt.id); const width = (txt.end - txt.start) * pps; const left = txt.start * pps;
 const isDraggingThis = dropPreview !== null && isSelected;
-return (<div key={txt.id} data-timeline-event="true" data-clip-item={`text:${txt.id}`} onPointerDown={(e) => startOverlayTimeDrag(e, txt.id, 'text', 'move')} onPointerMove={moveOverlayTimeDrag} onPointerUp={endOverlayTimeDrag} onPointerCancel={endOverlayTimeDrag} style={{ left, width }} className={`absolute bottom-1 top-1 select-none touch-none overflow-hidden rounded-md border px-2 transition-transform ${isDraggingThis ? 'z-40 scale-[1.02] cursor-grabbing border-fuchsia-300 bg-fuchsia-500/35 ring-2 ring-cyan-300 shadow-[0_8px_24px_rgba(0,0,0,0.75)]' : isSelected ? 'z-20 cursor-grab border-fuchsia-400 bg-fuchsia-500/20 ring-1 ring-fuchsia-400' : 'z-10 cursor-grab border-fuchsia-400/60 bg-fuchsia-500/10'}`} title="Arrastrá para mover o cambiar de pista · bordes para recortar">
+return (<div key={txt.id} draggable={false} data-timeline-event="true" data-clip-item={`text:${txt.id}`} onPointerDown={(e) => startOverlayTimeDrag(e, txt.id, 'text', 'move')} onPointerMove={moveOverlayTimeDrag} onPointerUp={endOverlayTimeDrag} onPointerCancel={endOverlayTimeDrag} style={{ left, width }} className={`absolute bottom-1 top-1 select-none touch-none overflow-hidden rounded-md border px-2 transition-transform ${isDraggingThis ? 'z-40 scale-[1.02] cursor-grabbing border-fuchsia-300 bg-fuchsia-500/35 ring-2 ring-cyan-300 shadow-[0_8px_24px_rgba(0,0,0,0.75)]' : isSelected ? 'z-20 cursor-grab border-fuchsia-400 bg-fuchsia-500/20 ring-1 ring-fuchsia-400' : 'z-10 cursor-grab border-fuchsia-400/60 bg-fuchsia-500/10'}`} title="Arrastrá para mover o cambiar de pista · bordes para recortar">
 <div className="relative z-10 flex h-full items-center justify-between gap-1">
   <p className="truncate text-[10px] font-semibold text-fuchsia-100 drop-shadow">{txt.kind === 'subtitulo' ? '💬' : 'T:'} {txt.text}</p>
   {isDraggingThis && (
@@ -7111,7 +7566,39 @@ document.body
 <p className="mt-1 text-center text-[9px] font-bold text-cyan-200 drop-shadow">soltá para ubicar acá</p>
 </div>
 )}
-{dragOver && (
+      {(fileDropLane || blockLane) && typeof document !== 'undefined' && createPortal(
+        (() => {
+          const b = blockLane;
+          const f = fileDropLane;
+          const box = b || f!;
+          const tone = b ? 'bad' : f!.ok ? (f!.warn ? 'warn' : 'ok') : 'bad';
+          const line = tone === 'ok' ? 'rgba(34,211,238,.95)' : tone === 'warn' ? 'rgba(251,191,36,.95)' : 'rgba(244,63,94,.95)';
+          const fill = tone === 'ok' ? 'rgba(34,211,238,.13)' : tone === 'warn' ? 'rgba(251,191,36,.12)' : 'rgba(244,63,94,.14)';
+          const glow = tone === 'ok'
+            ? '0 0 24px rgba(34,211,238,.45), inset 0 0 20px rgba(34,211,238,.16)'
+            : tone === 'warn'
+              ? '0 0 22px rgba(251,191,36,.38), inset 0 0 18px rgba(251,191,36,.14)'
+              : '0 0 26px rgba(244,63,94,.45), inset 0 0 22px rgba(244,63,94,.18)';
+          const fg = tone === 'ok' ? '#67e8f9' : tone === 'warn' ? '#fcd34d' : '#fda4af';
+          const icon = tone === 'ok' ? '⬇' : tone === 'warn' ? '⚠️' : '⛔';
+          const text = b ? b.msg : (f!.msg || 'Soltar en esta pista');
+          return (
+            <div
+              className="pointer-events-none fixed z-[80] rounded-r-lg border-2"
+              style={{ left: box.l, top: box.t, width: box.w, height: box.h, borderColor: line, background: fill, boxShadow: glow }}
+            >
+              <span
+                className="absolute left-2 top-1/2 max-w-[calc(100%-1rem)] -translate-y-1/2 truncate rounded-md border px-2 py-0.5 text-[10px] font-black"
+                style={{ borderColor: line, background: 'rgba(2,6,23,.94)', color: fg }}
+              >
+                {icon + ' ' + text}
+              </span>
+            </div>
+          );
+        })(),
+        document.body
+      )}
+{dragOver && !fileDropLane && (
         <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-cyan-400/10">
           <div className="rounded-2xl border-2 border-dashed border-cyan-400 bg-slate-950/95 px-10 py-6 text-center shadow-2xl shadow-cyan-500/20">
             <p className="text-lg font-bold text-cyan-300">{t('studio.empty.dropBig')}</p>
@@ -8192,7 +8679,7 @@ title={sh === 'none' ? 'Rectangular' : sh === 'round' ? 'Bordes redondeados' : '
     onPointerDown={startTimelinePan}
     onPointerMove={moveTimelinePan}
     onPointerUp={endTimelinePan}
-    onPointerCancel={endTimelinePan} className={`min-h-0 flex-1 overflow-auto overscroll-contain p-0 pb-2 pr-2 [touch-action:pan-x_pan-y] lg:pb-3 lg:pr-3 ${timelinePanning ? 'cursor-grabbing select-none' : ''}`} >
+    onPointerCancel={endTimelinePan} onDragStart={(e) => e.preventDefault()} className={`min-h-0 flex-1 select-none overflow-auto overscroll-contain p-0 pb-2 pr-2 [touch-action:pan-x_pan-y] lg:pb-3 lg:pr-3 ${timelinePanning ? 'cursor-grabbing select-none' : ''}`} >
           <div className="relative" style={{ width: timelineFullWidth }}>
             <div className="sticky top-0 z-40 flex w-full rounded-tl-xl bg-slate-900 shadow-[0_3px_10px_rgba(0,0,0,0.28)]">
               <div className="sticky left-0 z-50 flex h-6 w-[52px] shrink-0 items-center justify-center rounded-tl-md border-b border-r border-slate-700/80 bg-[#091729] text-[7px] font-bold tracking-wider text-slate-400 lg:h-7">{t('studio.empty.lanes')}</div>
@@ -8221,7 +8708,7 @@ title={sh === 'none' ? 'Rectangular' : sh === 'round' ? 'Bordes redondeados' : '
     {items.map((img) => {
       const isSelected = isEventSelected(img.id); const width = (img.end - img.start) * pps; const left = img.start * pps;
       const isDraggingThis = dropPreview !== null && isSelected;
-      return <div key={img.id} data-timeline-event="true" data-clip-item={`image:${img.id}`} onPointerDown={(e) => startOverlayTimeDrag(e, img.id, 'image', 'move')} onPointerMove={moveOverlayTimeDrag} onPointerUp={endOverlayTimeDrag} onPointerCancel={endOverlayTimeDrag} style={{ left, width }} className={`absolute bottom-1 top-1 select-none touch-none overflow-hidden rounded-md border px-2 transition-transform ${isDraggingThis ? 'z-40 scale-[1.02] cursor-grabbing border-pink-300 bg-pink-500/35 ring-2 ring-cyan-300 shadow-[0_8px_24px_rgba(0,0,0,0.75)]' : isSelected ? 'z-20 cursor-grab border-pink-400 bg-pink-500/20 ring-1 ring-pink-400' : 'z-10 cursor-grab border-pink-400/60 bg-pink-500/10'}`} title="Shift + clic para selección múltiple · arrastrá para mover o cambiar de pista">
+      return <div key={img.id} draggable={false} data-timeline-event="true" data-clip-item={`image:${img.id}`} onPointerDown={(e) => startOverlayTimeDrag(e, img.id, 'image', 'move')} onPointerMove={moveOverlayTimeDrag} onPointerUp={endOverlayTimeDrag} onPointerCancel={endOverlayTimeDrag} style={{ left, width }} className={`absolute bottom-1 top-1 select-none touch-none overflow-hidden rounded-md border px-2 transition-transform ${isDraggingThis ? 'z-40 scale-[1.02] cursor-grabbing border-pink-300 bg-pink-500/35 ring-2 ring-cyan-300 shadow-[0_8px_24px_rgba(0,0,0,0.75)]' : isSelected ? 'z-20 cursor-grab border-pink-400 bg-pink-500/20 ring-1 ring-pink-400' : 'z-10 cursor-grab border-pink-400/60 bg-pink-500/10'}`} title="Shift + clic para selección múltiple · arrastrá para mover o cambiar de pista">
         <div className="relative z-10 flex h-full items-center justify-between gap-1">
           <p className="truncate text-[10px] font-semibold text-pink-100 drop-shadow">🖼️ {img.name}</p>
           {isDraggingThis && (
@@ -8248,12 +8735,14 @@ title={sh === 'none' ? 'Rectangular' : sh === 'round' ? 'Bordes redondeados' : '
 {laneList('video').map((lane) => {
   const items = videoOverlays.filter((vo) => (vo.laneId || 'video-1') === lane.id);
   const dp = dropPreview?.laneKey === `video:${lane.id}` ? dropPreview : null;
+      const xconv = crossConvert?.kind === 'toOverlay' && crossConvert.laneKey === `video:${lane.id}`;
   const isFocused = focusedLaneId === lane.id;
-  return <React.Fragment key={lane.id}><div className="mt-1 flex min-h-[48px] w-full items-stretch">{renderLaneControls(lane)}<div data-lanerow={`video:${lane.id}`} style={{ width: timelineContentWidth }} className={`relative z-10 my-auto h-[calc(3rem*var(--tz,1))] flex-none cursor-grab active:cursor-grabbing rounded-r-lg border-y border-r transition-colors ${dp ? 'border-amber-400/80 bg-amber-500/15' : lane.muted ? 'border-slate-700/60 bg-slate-900/30 opacity-50' : isFocused ? 'border-cyan-500/25 bg-slate-800/35' : 'border-slate-800/80 bg-slate-900/20'} lg:h-9`}>
-    {items.map((vo) => {
+  return <React.Fragment key={lane.id}><div className="mt-1 flex min-h-[48px] w-full items-stretch">{renderLaneControls(lane)}<div data-lanerow={`video:${lane.id}`} style={{ width: timelineContentWidth }} className={`relative z-10 my-auto h-[calc(3rem*var(--tz,1))] flex-none cursor-grab active:cursor-grabbing rounded-r-lg border-y border-r transition-colors ${xconv ? 'border-cyan-300 bg-cyan-400/25 ring-2 ring-cyan-300 shadow-[0_0_22px_rgba(34,211,238,0.45)]' : dp ? 'border-amber-400/80 bg-amber-500/15' : lane.muted ? 'border-slate-700/60 bg-slate-900/30 opacity-50' : isFocused ? 'border-cyan-500/25 bg-slate-800/35' : 'border-slate-800/80 bg-slate-900/20'} lg:h-9`}>
+    {xconv && (<div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center px-2"><span className="truncate rounded-md border border-cyan-300 bg-slate-950/92 px-2.5 py-1 text-[10px] font-black text-cyan-200 shadow-[0_4px_16px_rgba(0,0,0,0.7)]">⇩ soltá acá para volverlo capa de superposición</span></div>)}
+            {items.map((vo) => {
       const isSelected = isEventSelected(vo.id); const width = (vo.end - vo.start) * pps; const left = vo.start * pps;
       const isDraggingThis = dropPreview !== null && isSelected;
-      return <div key={vo.id} data-timeline-event="true" data-clip-item={`video:${vo.id}`} onPointerDown={(e) => startOverlayTimeDrag(e, vo.id, 'video', 'move')} onPointerMove={moveOverlayTimeDrag} onPointerUp={endOverlayTimeDrag} onPointerCancel={endOverlayTimeDrag} style={{ left, width }} className={`absolute bottom-1 top-1 select-none touch-none overflow-hidden rounded-md border px-2 transition-transform ${isDraggingThis ? 'z-40 scale-[1.02] cursor-grabbing border-amber-300 bg-amber-500/35 ring-2 ring-cyan-300 shadow-[0_8px_24px_rgba(0,0,0,0.75)]' : isSelected ? 'z-20 cursor-grab border-amber-400 bg-amber-500/20 ring-1 ring-amber-400' : 'z-10 cursor-grab border-amber-400/60 bg-amber-500/10'}`} title="Shift + clic para selección múltiple · arrastrá para mover o cambiar de pista">
+      return <div key={vo.id} draggable={false} data-timeline-event="true" data-clip-item={`video:${vo.id}`} onPointerDown={(e) => startOverlayTimeDrag(e, vo.id, 'video', 'move')} onPointerMove={moveOverlayTimeDrag} onPointerUp={endOverlayTimeDrag} onPointerCancel={endOverlayTimeDrag} style={{ left, width }} className={`absolute bottom-1 top-1 select-none touch-none overflow-hidden rounded-md border px-2 transition-transform ${isDraggingThis ? 'z-40 scale-[1.02] cursor-grabbing border-amber-300 bg-amber-500/35 ring-2 ring-cyan-300 shadow-[0_8px_24px_rgba(0,0,0,0.75)]' : isSelected ? 'z-20 cursor-grab border-amber-400 bg-amber-500/20 ring-1 ring-amber-400' : 'z-10 cursor-grab border-amber-400/60 bg-amber-500/10'}`} title="Shift + clic para selección múltiple · arrastrá para mover o cambiar de pista">
         {/* gain-line-vo */}
 {(() => { const muted = vo.muted || isLaneMuted(vo.laneId); const vol = muted ? 0 : clamp((vo.volume ?? 1) * getLaneVolume(vo.laneId), 0, 1); const gainTop = (1 - vol) * 100; return (
 <div className="pointer-events-none absolute left-0 right-0 z-20" style={{ top: `calc(${gainTop}% - ${(1 - vol) * 2}px)` }}>
@@ -8297,12 +8786,13 @@ title={sh === 'none' ? 'Rectangular' : sh === 'round' ? 'Bordes redondeados' : '
                 </div>
                 <button type="button" onClick={(e) => { e.stopPropagation(); addTimelineLane('video'); }} className="flex h-6 w-9 items-center justify-center rounded-md border border-cyan-500/30 bg-cyan-500/10 text-[9px] font-bold text-cyan-200 transition hover:border-cyan-400 hover:bg-cyan-500/25" title="Agregar pista de video superpuesto">+V2</button>
               </div>
-              <div data-lanerow="video:main" className={`relative z-10 my-auto h-[calc(4rem*var(--tz,1))] flex-none cursor-grab active:cursor-grabbing rounded-r-lg border-y border-r transition-colors lg:h-20 ${focusedLaneId === 'main' ? 'border-cyan-500/30 bg-slate-800/45' : 'border-slate-800/90 bg-slate-900/30'}`} style={{ width: timelineContentWidth }}>
-              {clips.map((c, i) => {
+              <div data-lanerow="video:main" className={`relative z-10 my-auto h-[calc(4rem*var(--tz,1))] flex-none cursor-grab active:cursor-grabbing rounded-r-lg border-y border-r transition-colors lg:h-20 ${crossConvert?.kind === 'toMain' ? 'border-cyan-300 bg-cyan-400/25 ring-2 ring-cyan-300 shadow-[0_0_22px_rgba(34,211,238,0.45)]' : focusedLaneId === 'main' ? 'border-cyan-500/30 bg-slate-800/45' : 'border-slate-800/90 bg-slate-900/30'}`} style={{ width: timelineContentWidth }}>
+              {crossConvert?.kind === 'toMain' && (<div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center px-2"><span className="truncate rounded-md border border-cyan-300 bg-slate-950/92 px-2.5 py-1 text-[10px] font-black text-cyan-200 shadow-[0_4px_16px_rgba(0,0,0,0.7)]">⇧ soltá acá para volverlo clip principal de V1</span></div>)}
+           {clips.map((c, i) => {
                 const hasTransition = c.transition && c.transition.type !== 'none' && i < clips.length - 1;
                 return (
                   <React.Fragment key={c.id}>
-                    <div data-timeline-event="true" data-clip-item={`clip:${c.id}`} onPointerDown={(e) => startMoveDrag(e, c)} onPointerMove={moveMoveDrag} onPointerUp={endMoveDrag} onPointerCancel={endMoveDrag} style={{ left: videoStarts[i] * pps, width: Math.max(effLen(c) * pps - 2, 8) }} className={`absolute bottom-1 top-1 select-none touch-pan-y overflow-hidden rounded-md border px-2 py-1 ${draggingId === c.id ? 'cursor-grabbing border-cyan-300 bg-cyan-500/30 opacity-60 ring-2 ring-cyan-300' : isEventSelected(c.id) ? 'cursor-grab border-violet-400 bg-violet-500/20 ring-1 ring-violet-400' : i === activeIndex ? 'cursor-grab border-cyan-400 bg-cyan-500/20' : 'cursor-grab border-slate-600 bg-gradient-to-br from-cyan-500/10 to-violet-500/10'}`}>
+                    <div draggable={false} data-timeline-event="true" data-clip-item={`clip:${c.id}`} onPointerDown={(e) => startMoveDrag(e, c)} onPointerMove={moveMoveDrag} onPointerUp={endMoveDrag} onPointerCancel={endMoveDrag} style={{ left: videoStarts[i] * pps, width: Math.max(effLen(c) * pps - 2, 8) }} className={`absolute bottom-1 top-1 select-none touch-pan-y overflow-hidden rounded-md border px-2 py-1 ${draggingId === c.id ? 'cursor-grabbing border-cyan-300 bg-cyan-500/30 opacity-60 ring-2 ring-cyan-300' : isEventSelected(c.id) ? 'cursor-grab border-violet-400 bg-violet-500/20 ring-1 ring-violet-400' : i === activeIndex ? 'cursor-grab border-cyan-400 bg-cyan-500/20' : 'cursor-grab border-slate-600 bg-gradient-to-br from-cyan-500/10 to-violet-500/10'}`}>
                                             <ClipFilmstrip clip={c} trackStart={videoStarts[i]} pps={pps} scrollRef={timelineScrollRef} />
 <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-slate-950/70 via-slate-950/25 to-slate-950/70" />
 {blendLen(i) > 0 && (
@@ -8358,7 +8848,7 @@ title={hasTransition ? `${TRANSITION_TYPES.find((x) => x.id === c.transition?.ty
                   const width = g.duration * pps; const left = g.start * pps;
                   const isDraggingThis = dropPreview !== null && isSelected;
                   return <div key={track.id} className="pointer-events-none absolute inset-0">
-                    <div data-timeline-event="true" data-clip-item={`audio:${track.id}`} onPointerDown={(e) => startOverlayTimeDrag(e, track.id, 'audio', linked ? 'lane' : 'move')} onPointerMove={moveOverlayTimeDrag} onPointerUp={endOverlayTimeDrag} onPointerCancel={endOverlayTimeDrag} style={{ left, width }} className={`pointer-events-auto bottom-1 top-1 ` +`absolute select-none touch-none overflow-hidden rounded-md border px-2 transition-transform ${isDraggingThis ? 'z-40 scale-[1.02] cursor-grabbing border-green-300 bg-green-500/30 ring-2 ring-cyan-300 shadow-[0_8px_24px_rgba(0,0,0,0.75)]' : linked ? 'z-10 cursor-grab border-green-400/40 bg-green-500/5' : isSelected ? 'z-20 cursor-grab border-green-400 bg-green-500/20 ring-1 ring-green-400' : 'z-10 cursor-grab border-green-400/60 bg-green-500/10'}`} title={linked ? '🔗 Vinculado: sigue al video · arrastrá vertical para cambiar de pista' : 'Shift + clic para selección múltiple · arrastrá para mover'}>
+                    <div draggable={false} data-timeline-event="true" data-clip-item={`audio:${track.id}`} onPointerDown={(e) => startOverlayTimeDrag(e, track.id, 'audio', linked ? 'lane' : 'move')} onPointerMove={moveOverlayTimeDrag} onPointerUp={endOverlayTimeDrag} onPointerCancel={endOverlayTimeDrag} style={{ left, width }} className={`pointer-events-auto bottom-1 top-1 ` +`absolute select-none touch-none overflow-hidden rounded-md border px-2 transition-transform ${isDraggingThis ? 'z-40 scale-[1.02] cursor-grabbing border-green-300 bg-green-500/30 ring-2 ring-cyan-300 shadow-[0_8px_24px_rgba(0,0,0,0.75)]' : linked ? 'z-10 cursor-grab border-green-400/40 bg-green-500/5' : isSelected ? 'z-20 cursor-grab border-green-400 bg-green-500/20 ring-1 ring-green-400' : 'z-10 cursor-grab border-green-400/60 bg-green-500/10'}`} title={linked ? '🔗 Vinculado: sigue al video · arrastrá vertical para cambiar de pista' : 'Shift + clic para selección múltiple · arrastrá para mover'}>
                       <WaveformCanvas id={track.id} offset={g.offset} duration={g.duration} sourceDuration={track.duration} assetKey={track.assetId} peaks={track.peaks} width={width} selected={isSelected} speed={g.speed || 1} trackStart={g.start} scrollRef={timelineScrollRef} />
 {(() => { const vol = track.muted ? 0 : clamp(track.volume ?? 1, 0, 1); const gainTop = (1 - vol) * 100; return (
 <div className="pointer-events-none absolute left-0 right-0 z-20" style={{ top: `calc(${gainTop}% - ${(1 - vol) * 2}px)` }}>
