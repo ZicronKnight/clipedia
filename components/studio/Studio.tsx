@@ -2429,6 +2429,13 @@ const shellRef = useRef<HTMLDivElement>(null);
   const REF_WIDTH = currentRatio.w;
   const REF_HEIGHT = currentRatio.h;
   const isCover = exportSettings.fit === 'recortar';
+// tick es useCallback(…, []): captura las funciones del primer render.
+// Leer isCover/REF_WIDTH por ref evita que la reproducción deshaga el
+// encuadre con el valor del montaje (que siempre es adaptar / 16:9).
+const isCoverRef = useRef(isCover);
+isCoverRef.current = isCover;
+const refWidthRef = useRef(REF_WIDTH);
+refWidthRef.current = REF_WIDTH;
   const plan = usePlan();
 const isPlus = plan.plan === 'plus';
   const resInfo = RESOLUTION_PRESETS[exportSettings.resolution];
@@ -3524,12 +3531,15 @@ function applyClipVisualsToDom(clip: Clip) {
 const v = videoRef.current;
 if (!v) return;
 const st = stageRef.current;
-const scale = st ? st.offsetWidth / REF_WIDTH : 0;
+const scale = st ? st.offsetWidth / refWidthRef.current : 0;
 const sp = effSpec(clip);
 const cssFilter = specToCss(sp, scale);
 // Aplicamos directo al DOM para evitar el delay de 1-2 frames de React
 v.style.filter = cssFilter === 'none' ? '' : cssFilter;
-v.style.objectPosition = objectPositionFor(clip);
+// Un inline normal pierde contra el object-fit: contain !important que
+// inyectan algunas extensiones de ultrawide. Con !important inline, gana.
+v.style.setProperty('object-fit', isCoverRef.current ? 'cover' : 'contain', 'important');
+v.style.setProperty('object-position', objectPositionFor(clip), 'important');
 }
 
 function bindVideoToClip(clip: Clip) {
@@ -7387,7 +7397,21 @@ const css = specToCss(sp, stageScale);
 return css === 'none' ? undefined : css;
 };
 
-    void histVersion;
+    // clipedia-fit-shield: el tick ya lo mantiene durante la reproducción;
+// esto cubre pausa, scrub, cambio de modo, de clip y de tamaño de lienzo.
+useEffect(() => {
+  const v = videoRef.current;
+  if (!v) return;
+  const apply = () => {
+    v.style.setProperty('object-fit', isCoverRef.current ? 'cover' : 'contain', 'important');
+    const c = activeClip;
+    if (c) v.style.setProperty('object-position', objectPositionFor(c), 'important');
+  };
+  apply();
+  v.addEventListener('loadedmetadata', apply);
+  return () => v.removeEventListener('loadedmetadata', apply);
+}, [isCover, activeClip?.id, activeClip?.cropX, activeClip?.cropY, activeClip?.rotate, stage?.width, stage?.height]);
+void histVersion;
 
 // Bloque dibujador compartido por la pista SUB y la pista T (con elevación directa estilo Premiere/DaVinci)
 const renderTextBlock = (txt: TextOverlay) => {
