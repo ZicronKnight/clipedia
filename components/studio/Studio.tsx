@@ -7717,41 +7717,41 @@ const timelineGutterWidth = TIMELINE_GUTTER_WIDTH;
 `}</style>
       {/* ===== BARRA DE ACCIONES MÓVIL (Nuevo + Exportar) ===== */}
             {/* ===== BARRA DE ACCIONES MÓVIL (Importar + Nuevo + Exportar) ===== */}
-      <div className="grid grid-cols-5 gap-1.5 shrink-0 lg:hidden">
+      <div className="grid grid-cols-5 gap-1 shrink-0 lg:hidden">
   <button onClick={() => setImportOpen((v) => !v)}
-    className={`flex flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2 text-[10px] font-bold transition-colors ${importOpen ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200' : 'border-slate-700 bg-slate-900 text-slate-200'}`}>
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true">
+    className={`flex flex-col items-center justify-center gap-0.5 rounded-xl border px-1.5 py-1.5 text-[9px] font-bold transition-colors ${importOpen ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200' : 'border-slate-700 bg-slate-900 text-slate-200'}`}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5" aria-hidden="true">
       <path d="M12 15V3" /><path d="m7 8 5-5 5 5" /><path d="M5 21h14" />
     </svg>
     <span className="truncate">{t('studio.actions.import')}</span>
   </button>
   <button onClick={newProject} disabled={exporting}
-    className="flex flex-col items-center justify-center gap-1 rounded-xl border border-slate-700 bg-slate-900 px-2 py-2 text-[10px] font-bold text-slate-200 disabled:opacity-40">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" className="h-4 w-4" aria-hidden="true">
+    className="flex flex-col items-center justify-center gap-0.5 rounded-xl border border-slate-700 bg-slate-900 px-1.5 py-1.5 text-[9px] font-bold text-slate-200 disabled:opacity-40">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" className="h-3.5 w-3.5" aria-hidden="true">
       <path d="M12 5v14M5 12h14" />
     </svg>
     <span className="truncate">{t('studio.actions.new')}</span>
   </button>
   <button onClick={openExportModal} disabled={projectDuration === 0 || exporting}
-    className="flex flex-col items-center justify-center gap-1 rounded-xl bg-gradient-to-r from-green-500 to-emerald-500 px-2 py-2 text-[10px] font-black text-black disabled:opacity-40">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true">
+    className="flex flex-col items-center justify-center gap-0.5 rounded-xl bg-gradient-to-r from-green-500 to-emerald-500 px-1.5 py-1.5 text-[9px] font-black text-black disabled:opacity-40">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5" aria-hidden="true">
       <path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M5 21h14" />
     </svg>
     <span className="truncate">{exporting ? t('studio.actions.exporting', { n: exportProgress?.percent ?? 0 }) : t('studio.actions.export')}</span>
   </button>
   <button onClick={saveCpediaFile} disabled={exporting}
-    className="flex flex-col items-center justify-center gap-1 rounded-xl border border-slate-700 bg-slate-900 px-2 py-2 text-[10px] font-bold text-slate-200 disabled:opacity-40"
+    className="flex flex-col items-center justify-center gap-0.5 rounded-xl border border-slate-700 bg-slate-900 px-1.5 py-1.5 text-[9px] font-bold text-slate-200 disabled:opacity-40"
     title={PJ.saveTip}>
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5" aria-hidden="true">
       <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
       <path d="M17 21v-8H7v8" /><path d="M7 3v5h8" />
     </svg>
     <span className="truncate">{PJ.save}</span>
   </button>
   <button onClick={() => cpediaInputRef.current?.click()} disabled={exporting}
-    className="flex flex-col items-center justify-center gap-1 rounded-xl border border-slate-700 bg-slate-900 px-2 py-2 text-[10px] font-bold text-slate-200 disabled:opacity-40"
+    className="flex flex-col items-center justify-center gap-0.5 rounded-xl border border-slate-700 bg-slate-900 px-1.5 py-1.5 text-[9px] font-bold text-slate-200 disabled:opacity-40"
     title={PJ.openTip}>
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5" aria-hidden="true">
       <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
     </svg>
     <span className="truncate">{PJ.open}</span>
@@ -9214,10 +9214,7 @@ if (tool.id === 'title') { if (isPlus) setTitleStudioOpen(true); else window.loc
             <span className="w-full truncate leading-none">{previewRenderStatus.rendering ? `${previewPercent}%` : 'Transiciones'}</span>
           </button>
         </div>
-        <div className="flex shrink-0 rounded-xl border border-slate-800 bg-slate-900/60 p-1">
-      <button onClick={saveCpediaFile} disabled={exporting} className="flex min-w-0 flex-col items-center gap-1 rounded-lg px-2 py-1.5 text-[9px] font-semibold text-slate-300 hover:bg-slate-800 disabled:opacity-40"><span className="flex h-5 w-full items-center justify-center"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" /><path d="M17 21v-8H7v8" /><path d="M7 3v5h8" /></svg></span><span className="w-full truncate leading-none">{PJ.save}</span></button>
-      <button onClick={() => cpediaInputRef.current?.click()} disabled={exporting} className="flex min-w-0 flex-col items-center gap-1 rounded-lg px-2 py-1.5 text-[9px] font-semibold text-slate-300 hover:bg-slate-800 disabled:opacity-40"><span className="flex h-5 w-full items-center justify-center"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></svg></span><span className="w-full truncate leading-none">{PJ.open}</span></button>
-    </div>
+        
   </div>
       {/* ===== TIMELINE CON ZOOM ===== */}
       <div className={cx('relative flex-none h-[32dvh] min-h-[120px] max-h-[280px] flex-col rounded-xl border border-slate-800 bg-slate-900/60 [@media(orientation:landscape)_and_(max-width:1023px)]:h-[38dvh] [@media(orientation:landscape)_and_(max-width:1023px)]:min-h-[70px] [@media(orientation:landscape)_and_(max-width:1023px)]:max-h-none lg:h-[34vh] lg:min-h-[260px] lg:max-h-[420px] lg:flex-none lg:shrink-0', propsOpen ? 'hidden lg:flex [@media(orientation:landscape)_and_(max-width:1023px)]:flex' : 'flex')} style={{ '--tz': String(clamp(pps / DEFAULT_PPS, 1, 1.5)) } as React.CSSProperties}>
