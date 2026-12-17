@@ -1,0 +1,64 @@
+@font-face{font-family:"Bebas Neue";src:url("/fonts/clipedia/bebasneue/bebasneue-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Anton";src:url("/fonts/clipedia/anton/anton-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Oswald";src:url("/fonts/clipedia/oswald/oswald-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Barlow Condensed";src:url("/fonts/clipedia/barlowcondensed/barlowcondensed-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Barlow Condensed";src:url("/fonts/clipedia/barlowcondensed/barlowcondensed-500-2.woff2") format("woff2");font-weight:500;font-style:normal;font-display:swap;}
+@font-face{font-family:"Barlow Condensed";src:url("/fonts/clipedia/barlowcondensed/barlowcondensed-600-3.woff2") format("woff2");font-weight:600;font-style:normal;font-display:swap;}
+@font-face{font-family:"Barlow Condensed";src:url("/fonts/clipedia/barlowcondensed/barlowcondensed-700-4.woff2") format("woff2");font-weight:700;font-style:normal;font-display:swap;}
+@font-face{font-family:"Barlow Condensed";src:url("/fonts/clipedia/barlowcondensed/barlowcondensed-800-5.woff2") format("woff2");font-weight:800;font-style:normal;font-display:swap;}
+@font-face{font-family:"Barlow Condensed";src:url("/fonts/clipedia/barlowcondensed/barlowcondensed-900-6.woff2") format("woff2");font-weight:900;font-style:normal;font-display:swap;}
+@font-face{font-family:"Archivo Black";src:url("/fonts/clipedia/archivoblack/archivoblack-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"League Spartan";src:url("/fonts/clipedia/leaguespartan/leaguespartan-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Cinzel";src:url("/fonts/clipedia/cinzel/cinzel-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Cormorant Garamond";src:url("/fonts/clipedia/cormorantgaramond/cormorantgaramond-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Playfair Display";src:url("/fonts/clipedia/playfairdisplay/playfairdisplay-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Bodoni Moda";src:url("/fonts/clipedia/bodonimoda/bodonimoda-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"DM Serif Display";src:url("/fonts/clipedia/dmserifdisplay/dmserifdisplay-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Marcellus";src:url("/fonts/clipedia/marcellus/marcellus-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Space Grotesk";src:url("/fonts/clipedia/spacegrotesk/spacegrotesk-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Sora";src:url("/fonts/clipedia/sora/sora-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Unbounded";src:url("/fonts/clipedia/unbounded/unbounded-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Rajdhani";src:url("/fonts/clipedia/rajdhani/rajdhani-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Rajdhani";src:url("/fonts/clipedia/rajdhani/rajdhani-500-2.woff2") format("woff2");font-weight:500;font-style:normal;font-display:swap;}
+@font-face{font-family:"Rajdhani";src:url("/fonts/clipedia/rajdhani/rajdhani-600-3.woff2") format("woff2");font-weight:600;font-style:normal;font-display:swap;}
+@font-face{font-family:"Rajdhani";src:url("/fonts/clipedia/rajdhani/rajdhani-700-4.woff2") format("woff2");font-weight:700;font-style:normal;font-display:swap;}
+@font-face{font-family:"Exo 2";src:url("/fonts/clipedia/exo2/exo2-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Manrope";src:url("/fonts/clipedia/manrope/manrope-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Allura";src:url("/fonts/clipedia/allura/allura-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Great Vibes";src:url("/fonts/clipedia/greatvibes/greatvibes-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Caveat";src:url("/fonts/clipedia/caveat/caveat-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Dancing Script";src:url("/fonts/clipedia/dancingscript/dancingscript-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Satisfy";src:url("/fonts/clipedia/satisfy/satisfy-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Special Elite";src:url("/fonts/clipedia/specialelite/specialelite-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"IBM Plex Mono";src:url("/fonts/clipedia/ibmplexmono/ibmplexmono-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"IBM Plex Mono";src:url("/fonts/clipedia/ibmplexmono/ibmplexmono-500-2.woff2") format("woff2");font-weight:500;font-style:normal;font-display:swap;}
+@font-face{font-family:"IBM Plex Mono";src:url("/fonts/clipedia/ibmplexmono/ibmplexmono-600-3.woff2") format("woff2");font-weight:600;font-style:normal;font-display:swap;}
+@font-face{font-family:"IBM Plex Mono";src:url("/fonts/clipedia/ibmplexmono/ibmplexmono-700-4.woff2") format("woff2");font-weight:700;font-style:normal;font-display:swap;}
+@font-face{font-family:"Space Mono";src:url("/fonts/clipedia/spacemono/spacemono-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Space Mono";src:url("/fonts/clipedia/spacemono/spacemono-700-2.woff2") format("woff2");font-weight:700;font-style:normal;font-display:swap;}
+@font-face{font-family:"Abril Fatface";src:url("/fonts/clipedia/abrilfatface/abrilfatface-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Alfa Slab One";src:url("/fonts/clipedia/alfaslabone/alfaslabone-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Inter";src:url("/fonts/clipedia/inter/inter-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Montserrat";src:url("/fonts/clipedia/montserrat/montserrat-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Poppins";src:url("/fonts/clipedia/poppins/poppins-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Poppins";src:url("/fonts/clipedia/poppins/poppins-500-2.woff2") format("woff2");font-weight:500;font-style:normal;font-display:swap;}
+@font-face{font-family:"Poppins";src:url("/fonts/clipedia/poppins/poppins-600-3.woff2") format("woff2");font-weight:600;font-style:normal;font-display:swap;}
+@font-face{font-family:"Poppins";src:url("/fonts/clipedia/poppins/poppins-700-4.woff2") format("woff2");font-weight:700;font-style:normal;font-display:swap;}
+@font-face{font-family:"Poppins";src:url("/fonts/clipedia/poppins/poppins-800-5.woff2") format("woff2");font-weight:800;font-style:normal;font-display:swap;}
+@font-face{font-family:"Poppins";src:url("/fonts/clipedia/poppins/poppins-900-6.woff2") format("woff2");font-weight:900;font-style:normal;font-display:swap;}
+@font-face{font-family:"Roboto";src:url("/fonts/clipedia/roboto/roboto-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Lato";src:url("/fonts/clipedia/lato/lato-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Lato";src:url("/fonts/clipedia/lato/lato-700-2.woff2") format("woff2");font-weight:700;font-style:normal;font-display:swap;}
+@font-face{font-family:"Lato";src:url("/fonts/clipedia/lato/lato-900-3.woff2") format("woff2");font-weight:900;font-style:normal;font-display:swap;}
+@font-face{font-family:"Raleway";src:url("/fonts/clipedia/raleway/raleway-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Nunito";src:url("/fonts/clipedia/nunito/nunito-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Merriweather";src:url("/fonts/clipedia/merriweather/merriweather-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Source Code Pro";src:url("/fonts/clipedia/sourcecodepro/sourcecodepro-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Libre Baskerville";src:url("/fonts/clipedia/librebaskerville/librebaskerville-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Barlow";src:url("/fonts/clipedia/barlow/barlow-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Barlow";src:url("/fonts/clipedia/barlow/barlow-500-2.woff2") format("woff2");font-weight:500;font-style:normal;font-display:swap;}
+@font-face{font-family:"Barlow";src:url("/fonts/clipedia/barlow/barlow-600-3.woff2") format("woff2");font-weight:600;font-style:normal;font-display:swap;}
+@font-face{font-family:"Barlow";src:url("/fonts/clipedia/barlow/barlow-700-4.woff2") format("woff2");font-weight:700;font-style:normal;font-display:swap;}
+@font-face{font-family:"Barlow";src:url("/fonts/clipedia/barlow/barlow-800-5.woff2") format("woff2");font-weight:800;font-style:normal;font-display:swap;}
+@font-face{font-family:"Barlow";src:url("/fonts/clipedia/barlow/barlow-900-6.woff2") format("woff2");font-weight:900;font-style:normal;font-display:swap;}
+@font-face{font-family:"Outfit";src:url("/fonts/clipedia/outfit/outfit-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}

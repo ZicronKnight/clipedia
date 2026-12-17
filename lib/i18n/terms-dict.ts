@@ -1,4 +1,6 @@
 import type { LegalDoc } from '@/components/LegalRich';
+import { translateLegal, LEGAL_LABELS_ZH } from './legal-zh';
+import { TERMS_ZH, TERMS_LABELS_ZH } from './terms-zh';
 
 const es: LegalDoc = {
   eyebrow: 'Documento legal', title: 'Términos y Condiciones', summaryTitle: 'Resumen del Servicio',
@@ -136,11 +138,21 @@ const ja: LegalDoc = {
   ],
 };
 
-export const TERMS_DICTS: Record<'es' | 'en' | 'pt' | 'ja', LegalDoc> = { es, en, pt, ja };
+export const TERMS_DICTS: Record<'es' | 'en' | 'pt' | 'ja' | 'zh', LegalDoc> = { es, en, pt, ja };
 
-export const TERMS_LINK_LABELS: Record<'es' | 'en' | 'pt' | 'ja', { refunds: string; privacy: string; account: string; contact: string }> = {
+export const TERMS_LINK_LABELS: Record<'es' | 'en' | 'pt' | 'ja' | 'zh', { refunds: string; privacy: string; account: string; contact: string }> = {
   es: { refunds: 'Política de reembolsos', privacy: 'Política de Privacidad', account: 'Tu cuenta y cancelación', ai: 'Uso de IA', contact: 'soporte@clipedia.net' },
   en: { refunds: 'Refund Policy', privacy: 'Privacy Policy', account: 'Your account & cancellation', ai: 'AI use', contact: 'soporte@clipedia.net' },
   pt: { refunds: 'Política de Reembolsos', privacy: 'Política de Privacidade', account: 'Sua conta e cancelamento', ai: 'Uso de IA', contact: 'soporte@clipedia.net' },
   ja: { refunds: '返金ポリシー', privacy: 'プライバシーポリシー', account: 'アカウントとキャンセル', ai: 'AIの利用', contact: 'soporte@clipedia.net' },
 };
+// 中文: mismo documento que el español, traducido cláusula por cláusula.
+Object.assign(TERMS_DICTS, { zh: TERMS_ZH });
+Object.assign(TERMS_LINK_LABELS, { zh: TERMS_LABELS_ZH });
+if (typeof window !== 'undefined') {
+  const w = window as unknown as Record<string, unknown>;
+  const bag = (w.__legalEs ?? {}) as Record<string, unknown>;
+  bag['TERMS_DICTS'] = TERMS_DICTS.es;
+  bag['TERMS_LINK_LABELS'] = TERMS_LINK_LABELS.es;
+  w.__legalEs = bag;
+}

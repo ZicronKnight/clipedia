@@ -1,16 +1,19 @@
 'use client';
 import React, { createContext, useCallback, useContext, useEffect, useMemo } from 'react';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import NextLink from 'next/link';
 import { DICTS, es, type Dict } from './i18n/dictionaries';
-import { LOCALES, HTML_LANG, isLocale, isPrefixed, type Locale } from './i18n/routes';
+import { LOCALES, HTML_LANG, isLocale, isPrefixed, localizedPath, type Locale } from './i18n/routes';
+import { isLocalizable } from './i18n/localized-routes';
 
 export { LOCALES, type Locale };
 
-export const LOCALE_META: Record<Locale, { native: string; english: string; code: string }> = {
-  es: { native: 'Español', english: 'Spanish', code: 'ES' },
-  en: { native: 'English', english: 'English', code: 'EN' },
-  pt: { native: 'Português', english: 'Portuguese', code: 'PT' },
-  ja: { native: '日本語', english: 'Japanese', code: 'JA' },
+export const LOCALE_META: Record<Locale, { native: string; english: string; code: string; flag: string }> = {
+  es: { native: 'Español', english: 'Spanish', code: 'ES', flag: '🇪🇸' },
+  en: { native: 'English', english: 'English', code: 'EN', flag: '🇺🇸' },
+  pt: { native: 'Português', english: 'Portuguese', code: 'PT', flag: '🇧🇷' },
+  ja: { native: '日本語', english: 'Japanese', code: 'JA', flag: '🇯🇵' },
+  zh: { native: '中文', english: 'Chinese (Simplified)', code: 'ZH', flag: '🇨🇳' },
 };
 
 const COOKIE = 'clipedia_locale';
@@ -46,7 +49,8 @@ const I18nContext = createContext<Ctx>({ locale: 'es', setLocale: () => {}, t: (
  * Sin prefijo = español, que es la versión canónica en la raíz.
  */
 export function I18nProvider({ children, locale: forced }: { children: React.ReactNode; locale?: Locale }) {
-  const pathname = usePathname() || '/';
+  const router = useRouter();
+const pathname = usePathname() || '/';
   const seg = pathname.split('/').filter(Boolean)[0];
   const locale: Locale = isPrefixed(seg) ? seg : 'es';
   const locked = isPrefixed(seg);
@@ -57,10 +61,14 @@ export function I18nProvider({ children, locale: forced }: { children: React.Rea
   }, [locale]);
 
   const setLocale = useCallback((l: Locale) => {
-    if (!isLocale(l)) return;
-    persist(l);
-    window.dispatchEvent(new CustomEvent('clipedia:locale', { detail: l }));
-  }, []);
+  if (!isLocale(l)) return;
+  persist(l);
+  window.dispatchEvent(new CustomEvent('clipedia:locale', { detail: l }));
+  // El idioma vive en la URL: sin navegar, el proveedor seguiría leyendo el viejo.
+  if (!isLocalizable(pathname)) return;
+  const target = localizedPath(pathname, l);
+  if (target !== pathname) router.push(target);
+}, [pathname, router]);
 
   const dict = useMemo(() => DICTS[locale] ?? es, [locale]);
   const t = useCallback(
@@ -78,3 +86,19 @@ export function I18nProvider({ children, locale: forced }: { children: React.Rea
 }
 
 export function useI18n() { return useContext(I18nContext); }
+
+// Enlace que antepone el idioma actual: /en/studio en vez de /studio.
+// Evita el salto del redirect del proxy en los enlaces que lo usen.
+export function LocaleLink({ href, ...rest }: React.ComponentProps<typeof NextLink>) {
+  const pathname = usePathname() || '/';
+  const seg = pathname.split('/').filter(Boolean)[0];
+  const current: Locale = isPrefixed(seg) ? seg : 'es';
+  let finalHref = href;
+  if (typeof href === 'string' && href.startsWith('/') && !href.startsWith('//')) {
+    const head = href.split('/').filter(Boolean)[0] || '';
+    if (!isPrefixed(head) && isLocalizable(href)) {
+      finalHref = localizedPath(href, current);
+    }
+  }
+  return <NextLink href={finalHref} {...rest} />;
+}

@@ -5,7 +5,8 @@ import { useI18n } from '@/lib/i18n';
 import { LEGAL } from '@/lib/legal';
 
 export default function RefundsContent() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const pre = !locale || locale === 'es' ? '' : '/' + locale.split('-')[0];
   const Block = ({ k, children }: { k: string; children: React.ReactNode }) => (
     <section className="rounded-[20px] border border-white/[0.08] bg-[#0a0c18]/75 p-6 sm:p-8">
       <h2 className="text-[13px] font-semibold uppercase tracking-[.14em] text-cyan-300">{t('refunds.' + k + '_title')}</h2>
@@ -26,7 +27,7 @@ export default function RefundsContent() {
         <Block k="window"><p>{t('refunds.window_body')}</p></Block>
         <Block k="cancel">
           <p>{t('refunds.cancel_body')}</p>
-          <p><Link href="/account" className="font-medium text-cyan-300 underline-offset-4 hover:underline">{t('account.title')} →</Link></p>
+          <p><Link href={pre + "/account"} className="font-medium text-cyan-300 underline-offset-4 hover:underline">{t('account.title')} →</Link></p>
         </Block>
         <Block k="operator">
           <p>{t('refunds.operator_body', { operator: LEGAL.operator, brand: LEGAL.brand, country: LEGAL.country })}</p>
@@ -34,9 +35,9 @@ export default function RefundsContent() {
         </Block>
       </div>
       <div className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-[11px] text-slate-500">
-        <Link href="/terms" className="hover:text-slate-300">{t('plus.footer.terms')}</Link>
-        <Link href="/privacy" className="hover:text-slate-300">{t('plus.footer.privacy')}</Link>
-        <Link href="/plus" className="hover:text-slate-300">Clipedia Plus</Link>
+        <Link href={pre + "/terms"} className="hover:text-slate-300">{t('plus.footer.terms')}</Link>
+        <Link href={pre + "/privacy"} className="hover:text-slate-300">{t('plus.footer.privacy')}</Link>
+        <Link href={pre + "/plus"} className="hover:text-slate-300">Clipedia Plus</Link>
       </div>
     </div>
   );

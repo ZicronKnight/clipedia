@@ -1,0 +1,711 @@
+{
+  "version": 1,
+  "generatedAt": "2026-12-14T03:45:10.925Z",
+  "familyCount": 40,
+  "families": [
+    {
+      "family": "Bebas Neue",
+      "slug": "bebasneue",
+      "category": "cinematic",
+      "description": "Condensed trailer titles",
+      "faces": [
+        {
+          "weight": "400",
+          "style": "normal",
+          "file": "/fonts/clipedia/bebasneue/bebasneue-400-1.woff2",
+          "ffmpegFile": "bebasneue/bebasneue-400-1.ttf"
+        }
+      ]
+    },
+    {
+      "family": "Anton",
+      "slug": "anton",
+      "category": "cinematic",
+      "description": "Heavy display titles",
+      "faces": [
+        {
+          "weight": "400",
+          "style": "normal",
+          "file": "/fonts/clipedia/anton/anton-400-1.woff2",
+          "ffmpegFile": "anton/anton-400-1.ttf"
+        }
+      ]
+    },
+    {
+      "family": "Oswald",
+      "slug": "oswald",
+      "category": "cinematic",
+      "description": "Condensed editorial and trailer titles",
+      "faces": [
+        {
+          "weight": "400",
+          "style": "normal",
+          "file": "/fonts/clipedia/oswald/oswald-400-1.woff2",
+          "ffmpegFile": "oswald/oswald-400-1.ttf"
+        }
+      ]
+    },
+    {
+      "family": "Barlow Condensed",
+      "slug": "barlowcondensed",
+      "category": "cinematic",
+      "description": "Versatile condensed sans",
+      "faces": [
+        {
+          "weight": "400",
+          "style": "normal",
+          "file": "/fonts/clipedia/barlowcondensed/barlowcondensed-400-1.woff2",
+          "ffmpegFile": "barlowcondensed/barlowcondensed-400-1.ttf"
+        },
+        {
+          "weight": "500",
+          "style": "normal",
+          "file": "/fonts/clipedia/barlowcondensed/barlowcondensed-500-2.woff2",
+          "ffmpegFile": "barlowcondensed/barlowcondensed-500-2.ttf"
+        },
+        {
+          "weight": "600",
+          "style": "normal",
+          "file": "/fonts/clipedia/barlowcondensed/barlowcondensed-600-3.woff2",
+          "ffmpegFile": "barlowcondensed/barlowcondensed-600-3.ttf"
+        },
+        {
+          "weight": "700",
+          "style": "normal",
+          "file": "/fonts/clipedia/barlowcondensed/barlowcondensed-700-4.woff2",
+          "ffmpegFile": "barlowcondensed/barlowcondensed-700-4.ttf"
+        },
+        {
+          "weight": "800",
+          "style": "normal",
+          "file": "/fonts/clipedia/barlowcondensed/barlowcondensed-800-5.woff2",
+          "ffmpegFile": "barlowcondensed/barlowcondensed-800-5.ttf"
+        },
+        {
+          "weight": "900",
+          "style": "normal",
+          "file": "/fonts/clipedia/barlowcondensed/barlowcondensed-900-6.woff2",
+          "ffmpegFile": "barlowcondensed/barlowcondensed-900-6.ttf"
+        }
+      ]
+    },
+    {
+      "family": "Archivo Black",
+      "slug": "archivoblack",
+      "category": "cinematic",
+      "description": "Bold cinematic headlines",
+      "faces": [
+        {
+          "weight": "400",
+          "style": "normal",
+          "file": "/fonts/clipedia/archivoblack/archivoblack-400-1.woff2",
+          "ffmpegFile": "archivoblack/archivoblack-400-1.ttf"
+        }
+      ]
+    },
+    {
+      "family": "League Spartan",
+      "slug": "leaguespartan",
+      "category": "cinematic",
+      "description": "Geometric heavy headlines",
+      "faces": [
+        {
+          "weight": "400",
+          "style": "normal",
+          "file": "/fonts/clipedia/leaguespartan/leaguespartan-400-1.woff2",
+          "ffmpegFile": "leaguespartan/leaguespartan-400-1.ttf"
+        }
+      ]
+    },
+    {
+      "family": "Cinzel",
+      "slug": "cinzel",
+      "category": "elegant",
+      "description": "Classical cinematic serif",
+      "faces": [
+        {
+          "weight": "400",
+          "style": "normal",
+          "file": "/fonts/clipedia/cinzel/cinzel-400-1.woff2",
+          "ffmpegFile": "cinzel/cinzel-400-1.ttf"
+        }
+      ]
+    },
+    {
+      "family": "Cormorant Garamond",
+      "slug": "cormorantgaramond",
+      "category": "elegant",
+      "description": "Elegant high-contrast serif",
+      "faces": [
+        {
+          "weight": "400",
+          "style": "normal",
+          "file": "/fonts/clipedia/cormorantgaramond/cormorantgaramond-400-1.woff2",
+          "ffmpegFile": "cormorantgaramond/cormorantgaramond-400-1.ttf"
+        }
+      ]
+    },
+    {
+      "family": "Playfair Display",
+      "slug": "playfairdisplay",
+      "category": "elegant",
+      "description": "Editorial serif",
+      "faces": [
+        {
+          "weight": "400",
+          "style": "normal",
+          "file": "/fonts/clipedia/playfairdisplay/playfairdisplay-400-1.woff2",
+          "ffmpegFile": "playfairdisplay/playfairdisplay-400-1.ttf"
+        }
+      ]
+    },
+    {
+      "family": "Bodoni Moda",
+      "slug": "bodonimoda",
+      "category": "elegant",
+      "description": "Luxury fashion serif",
+      "faces": [
+        {
+          "weight": "400",
+          "style": "normal",
+          "file": "/fonts/clipedia/bodonimoda/bodonimoda-400-1.woff2",
+          "ffmpegFile": "bodonimoda/bodonimoda-400-1.ttf"
+        }
+      ]
+    },
+    {
+      "family": "DM Serif Display",
+      "slug": "dmserifdisplay",
+      "category": "elegant",
+      "description": "Expressive display serif",
+      "faces": [
+        {
+          "weight": "400",
+          "style": "normal",
+          "file": "/fonts/clipedia/dmserifdisplay/dmserifdisplay-400-1.woff2",
+          "ffmpegFile": "dmserifdisplay/dmserifdisplay-400-1.ttf"
+        }
+      ]
+    },
+    {
+      "family": "Marcellus",
+      "slug": "marcellus",
+      "category": "elegant",
+      "description": "Roman-inspired title serif",
+      "faces": [
+        {
+          "weight": "400",
+          "style": "normal",
+          "file": "/fonts/clipedia/marcellus/marcellus-400-1.woff2",
+          "ffmpegFile": "marcellus/marcellus-400-1.ttf"
+        }
+      ]
+    },
+    {
+      "family": "Space Grotesk",
+      "slug": "spacegrotesk",
+      "category": "modern",
+      "description": "Modern geometric sans",
+      "faces": [
+        {
+          "weight": "400",
+          "style": "normal",
+          "file": "/fonts/clipedia/spacegrotesk/spacegrotesk-400-1.woff2",
+          "ffmpegFile": "spacegrotesk/spacegrotesk-400-1.ttf"
+        }
+      ]
+    },
+    {
+      "family": "Sora",
+      "slug": "sora",
+      "category": "modern",
+      "description": "Contemporary geometric sans",
+      "faces": [
+        {
+          "weight": "400",
+          "style": "normal",
+          "file": "/fonts/clipedia/sora/sora-400-1.woff2",
+          "ffmpegFile": "sora/sora-400-1.ttf"
+        }
+      ]
+    },
+    {
+      "family": "Unbounded",
+      "slug": "unbounded",
+      "category": "modern",
+      "description": "Futuristic display typography",
+      "faces": [
+        {
+          "weight": "400",
+          "style": "normal",
+          "file": "/fonts/clipedia/unbounded/unbounded-400-1.woff2",
+          "ffmpegFile": "unbounded/unbounded-400-1.ttf"
+        }
+      ]
+    },
+    {
+      "family": "Rajdhani",
+      "slug": "rajdhani",
+      "category": "modern",
+      "description": "Technical condensed sans",
+      "faces": [
+        {
+          "weight": "400",
+          "style": "normal",
+          "file": "/fonts/clipedia/rajdhani/rajdhani-400-1.woff2",
+          "ffmpegFile": "rajdhani/rajdhani-400-1.ttf"
+        },
+        {
+          "weight": "500",
+          "style": "normal",
+          "file": "/fonts/clipedia/rajdhani/rajdhani-500-2.woff2",
+          "ffmpegFile": "rajdhani/rajdhani-500-2.ttf"
+        },
+        {
+          "weight": "600",
+          "style": "normal",
+          "file": "/fonts/clipedia/rajdhani/rajdhani-600-3.woff2",
+          "ffmpegFile": "rajdhani/rajdhani-600-3.ttf"
+        },
+        {
+          "weight": "700",
+          "style": "normal",
+          "file": "/fonts/clipedia/rajdhani/rajdhani-700-4.woff2",
+          "ffmpegFile": "rajdhani/rajdhani-700-4.ttf"
+        }
+      ]
+    },
+    {
+      "family": "Exo 2",
+      "slug": "exo2",
+      "category": "modern",
+      "description": "Sci-fi inspired sans",
+      "faces": [
+        {
+          "weight": "400",
+          "style": "normal",
+          "file": "/fonts/clipedia/exo2/exo2-400-1.woff2",
+          "ffmpegFile": "exo2/exo2-400-1.ttf"
+        }
+      ]
+    },
+    {
+      "family": "Manrope",
+      "slug": "manrope",
+      "category": "modern",
+      "description": "Clean modern interface and subtitle font",
+      "faces": [
+        {
+          "weight": "400",
+          "style": "normal",
+          "file": "/fonts/clipedia/manrope/manrope-400-1.woff2",
+          "ffmpegFile": "manrope/manrope-400-1.ttf"
+        }
+      ]
+    },
+    {
+      "family": "Allura",
+      "slug": "allura",
+      "category": "script",
+      "description": "Elegant handwritten script",
+      "faces": [
+        {
+          "weight": "400",
+          "style": "normal",
+          "file": "/fonts/clipedia/allura/allura-400-1.woff2",
+          "ffmpegFile": "allura/allura-400-1.ttf"
+        }
+      ]
+    },
+    {
+      "family": "Great Vibes",
+      "slug": "greatvibes",
+      "category": "script",
+      "description": "Formal calligraphic script",
+      "faces": [
+        {
+          "weight": "400",
+          "style": "normal",
+          "file": "/fonts/clipedia/greatvibes/greatvibes-400-1.woff2",
+          "ffmpegFile": "greatvibes/greatvibes-400-1.ttf"
+        }
+      ]
+    },
+    {
+      "family": "Caveat",
+      "slug": "caveat",
+      "category": "script",
+      "description": "Casual handwritten lettering",
+      "faces": [
+        {
+          "weight": "400",
+          "style": "normal",
+          "file": "/fonts/clipedia/caveat/caveat-400-1.woff2",
+          "ffmpegFile": "caveat/caveat-400-1.ttf"
+        }
+      ]
+    },
+    {
+      "family": "Dancing Script",
+      "slug": "dancingscript",
+      "category": "script",
+      "description": "Expressive connected script",
+      "faces": [
+        {
+          "weight": "400",
+          "style": "normal",
+          "file": "/fonts/clipedia/dancingscript/dancingscript-400-1.woff2",
+          "ffmpegFile": "dancingscript/dancingscript-400-1.ttf"
+        }
+      ]
+    },
+    {
+      "family": "Satisfy",
+      "slug": "satisfy",
+      "category": "script",
+      "description": "Retro handwritten script",
+      "faces": [
+        {
+          "weight": "400",
+          "style": "normal",
+          "file": "/fonts/clipedia/satisfy/satisfy-400-1.woff2",
+          "ffmpegFile": "satisfy/satisfy-400-1.ttf"
+        }
+      ]
+    },
+    {
+      "family": "Special Elite",
+      "slug": "specialelite",
+      "category": "vintage",
+      "description": "Typewriter texture",
+      "faces": [
+        {
+          "weight": "400",
+          "style": "normal",
+          "file": "/fonts/clipedia/specialelite/specialelite-400-1.woff2",
+          "ffmpegFile": "specialelite/specialelite-400-1.ttf"
+        }
+      ]
+    },
+    {
+      "family": "IBM Plex Mono",
+      "slug": "ibmplexmono",
+      "category": "vintage",
+      "description": "Technical monospaced",
+      "faces": [
+        {
+          "weight": "400",
+          "style": "normal",
+          "file": "/fonts/clipedia/ibmplexmono/ibmplexmono-400-1.woff2",
+          "ffmpegFile": "ibmplexmono/ibmplexmono-400-1.ttf"
+        },
+        {
+          "weight": "500",
+          "style": "normal",
+          "file": "/fonts/clipedia/ibmplexmono/ibmplexmono-500-2.woff2",
+          "ffmpegFile": "ibmplexmono/ibmplexmono-500-2.ttf"
+        },
+        {
+          "weight": "600",
+          "style": "normal",
+          "file": "/fonts/clipedia/ibmplexmono/ibmplexmono-600-3.woff2",
+          "ffmpegFile": "ibmplexmono/ibmplexmono-600-3.ttf"
+        },
+        {
+          "weight": "700",
+          "style": "normal",
+          "file": "/fonts/clipedia/ibmplexmono/ibmplexmono-700-4.woff2",
+          "ffmpegFile": "ibmplexmono/ibmplexmono-700-4.ttf"
+        }
+      ]
+    },
+    {
+      "family": "Space Mono",
+      "slug": "spacemono",
+      "category": "vintage",
+      "description": "Retro-futuristic monospaced",
+      "faces": [
+        {
+          "weight": "400",
+          "style": "normal",
+          "file": "/fonts/clipedia/spacemono/spacemono-400-1.woff2",
+          "ffmpegFile": "spacemono/spacemono-400-1.ttf"
+        },
+        {
+          "weight": "700",
+          "style": "normal",
+          "file": "/fonts/clipedia/spacemono/spacemono-700-2.woff2",
+          "ffmpegFile": "spacemono/spacemono-700-2.ttf"
+        }
+      ]
+    },
+    {
+      "family": "Abril Fatface",
+      "slug": "abrilfatface",
+      "category": "vintage",
+      "description": "High-contrast editorial display",
+      "faces": [
+        {
+          "weight": "400",
+          "style": "normal",
+          "file": "/fonts/clipedia/abrilfatface/abrilfatface-400-1.woff2",
+          "ffmpegFile": "abrilfatface/abrilfatface-400-1.ttf"
+        }
+      ]
+    },
+    {
+      "family": "Alfa Slab One",
+      "slug": "alfaslabone",
+      "category": "vintage",
+      "description": "Heavy slab display",
+      "faces": [
+        {
+          "weight": "400",
+          "style": "normal",
+          "file": "/fonts/clipedia/alfaslabone/alfaslabone-400-1.woff2",
+          "ffmpegFile": "alfaslabone/alfaslabone-400-1.ttf"
+        }
+      ]
+    },
+    {
+      "family": "Inter",
+      "slug": "inter",
+      "category": "general",
+      "description": "Neutral UI and subtitle sans",
+      "faces": [
+        {
+          "weight": "400",
+          "style": "normal",
+          "file": "/fonts/clipedia/inter/inter-400-1.woff2",
+          "ffmpegFile": "inter/inter-400-1.ttf"
+        }
+      ]
+    },
+    {
+      "family": "Montserrat",
+      "slug": "montserrat",
+      "category": "general",
+      "description": "Geometric all-purpose sans",
+      "faces": [
+        {
+          "weight": "400",
+          "style": "normal",
+          "file": "/fonts/clipedia/montserrat/montserrat-400-1.woff2",
+          "ffmpegFile": "montserrat/montserrat-400-1.ttf"
+        }
+      ]
+    },
+    {
+      "family": "Poppins",
+      "slug": "poppins",
+      "category": "general",
+      "description": "Rounded geometric sans",
+      "faces": [
+        {
+          "weight": "400",
+          "style": "normal",
+          "file": "/fonts/clipedia/poppins/poppins-400-1.woff2",
+          "ffmpegFile": "poppins/poppins-400-1.ttf"
+        },
+        {
+          "weight": "500",
+          "style": "normal",
+          "file": "/fonts/clipedia/poppins/poppins-500-2.woff2",
+          "ffmpegFile": "poppins/poppins-500-2.ttf"
+        },
+        {
+          "weight": "600",
+          "style": "normal",
+          "file": "/fonts/clipedia/poppins/poppins-600-3.woff2",
+          "ffmpegFile": "poppins/poppins-600-3.ttf"
+        },
+        {
+          "weight": "700",
+          "style": "normal",
+          "file": "/fonts/clipedia/poppins/poppins-700-4.woff2",
+          "ffmpegFile": "poppins/poppins-700-4.ttf"
+        },
+        {
+          "weight": "800",
+          "style": "normal",
+          "file": "/fonts/clipedia/poppins/poppins-800-5.woff2",
+          "ffmpegFile": "poppins/poppins-800-5.ttf"
+        },
+        {
+          "weight": "900",
+          "style": "normal",
+          "file": "/fonts/clipedia/poppins/poppins-900-6.woff2",
+          "ffmpegFile": "poppins/poppins-900-6.ttf"
+        }
+      ]
+    },
+    {
+      "family": "Roboto",
+      "slug": "roboto",
+      "category": "general",
+      "description": "Neutral workhorse sans",
+      "faces": [
+        {
+          "weight": "400",
+          "style": "normal",
+          "file": "/fonts/clipedia/roboto/roboto-400-1.woff2",
+          "ffmpegFile": "roboto/roboto-400-1.ttf"
+        }
+      ]
+    },
+    {
+      "family": "Lato",
+      "slug": "lato",
+      "category": "general",
+      "description": "Humanist sans",
+      "faces": [
+        {
+          "weight": "400",
+          "style": "normal",
+          "file": "/fonts/clipedia/lato/lato-400-1.woff2",
+          "ffmpegFile": "lato/lato-400-1.ttf"
+        },
+        {
+          "weight": "700",
+          "style": "normal",
+          "file": "/fonts/clipedia/lato/lato-700-2.woff2",
+          "ffmpegFile": "lato/lato-700-2.ttf"
+        },
+        {
+          "weight": "900",
+          "style": "normal",
+          "file": "/fonts/clipedia/lato/lato-900-3.woff2",
+          "ffmpegFile": "lato/lato-900-3.ttf"
+        }
+      ]
+    },
+    {
+      "family": "Raleway",
+      "slug": "raleway",
+      "category": "general",
+      "description": "Elegant modern sans",
+      "faces": [
+        {
+          "weight": "400",
+          "style": "normal",
+          "file": "/fonts/clipedia/raleway/raleway-400-1.woff2",
+          "ffmpegFile": "raleway/raleway-400-1.ttf"
+        }
+      ]
+    },
+    {
+      "family": "Nunito",
+      "slug": "nunito",
+      "category": "general",
+      "description": "Soft rounded sans",
+      "faces": [
+        {
+          "weight": "400",
+          "style": "normal",
+          "file": "/fonts/clipedia/nunito/nunito-400-1.woff2",
+          "ffmpegFile": "nunito/nunito-400-1.ttf"
+        }
+      ]
+    },
+    {
+      "family": "Merriweather",
+      "slug": "merriweather",
+      "category": "general",
+      "description": "Readable serif",
+      "faces": [
+        {
+          "weight": "400",
+          "style": "normal",
+          "file": "/fonts/clipedia/merriweather/merriweather-400-1.woff2",
+          "ffmpegFile": "merriweather/merriweather-400-1.ttf"
+        }
+      ]
+    },
+    {
+      "family": "Source Code Pro",
+      "slug": "sourcecodepro",
+      "category": "general",
+      "description": "Code and technical labels",
+      "faces": [
+        {
+          "weight": "400",
+          "style": "normal",
+          "file": "/fonts/clipedia/sourcecodepro/sourcecodepro-400-1.woff2",
+          "ffmpegFile": "sourcecodepro/sourcecodepro-400-1.ttf"
+        }
+      ]
+    },
+    {
+      "family": "Libre Baskerville",
+      "slug": "librebaskerville",
+      "category": "general",
+      "description": "Classic readable serif",
+      "faces": [
+        {
+          "weight": "400",
+          "style": "normal",
+          "file": "/fonts/clipedia/librebaskerville/librebaskerville-400-1.woff2",
+          "ffmpegFile": "librebaskerville/librebaskerville-400-1.ttf"
+        }
+      ]
+    },
+    {
+      "family": "Barlow",
+      "slug": "barlow",
+      "category": "general",
+      "description": "Modern grotesk sans",
+      "faces": [
+        {
+          "weight": "400",
+          "style": "normal",
+          "file": "/fonts/clipedia/barlow/barlow-400-1.woff2",
+          "ffmpegFile": "barlow/barlow-400-1.ttf"
+        },
+        {
+          "weight": "500",
+          "style": "normal",
+          "file": "/fonts/clipedia/barlow/barlow-500-2.woff2",
+          "ffmpegFile": "barlow/barlow-500-2.ttf"
+        },
+        {
+          "weight": "600",
+          "style": "normal",
+          "file": "/fonts/clipedia/barlow/barlow-600-3.woff2",
+          "ffmpegFile": "barlow/barlow-600-3.ttf"
+        },
+        {
+          "weight": "700",
+          "style": "normal",
+          "file": "/fonts/clipedia/barlow/barlow-700-4.woff2",
+          "ffmpegFile": "barlow/barlow-700-4.ttf"
+        },
+        {
+          "weight": "800",
+          "style": "normal",
+          "file": "/fonts/clipedia/barlow/barlow-800-5.woff2",
+          "ffmpegFile": "barlow/barlow-800-5.ttf"
+        },
+        {
+          "weight": "900",
+          "style": "normal",
+          "file": "/fonts/clipedia/barlow/barlow-900-6.woff2",
+          "ffmpegFile": "barlow/barlow-900-6.ttf"
+        }
+      ]
+    },
+    {
+      "family": "Outfit",
+      "slug": "outfit",
+      "category": "general",
+      "description": "Contemporary geometric sans",
+      "faces": [
+        {
+          "weight": "400",
+          "style": "normal",
+          "file": "/fonts/clipedia/outfit/outfit-400-1.woff2",
+          "ffmpegFile": "outfit/outfit-400-1.ttf"
+        }
+      ]
+    }
+  ]
+}

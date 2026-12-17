@@ -6,7 +6,7 @@ import { LOCALES, LOCALE_META, useI18n, type Locale } from '@/lib/i18n';
 
 const cx = (...p: (string | false | null | undefined)[]) => p.filter(Boolean).join(' ');
 
-export function Flag({ locale, className }: { locale: Locale; className?: string }) {
+function FlagBase({ locale, className }: { locale: Locale; className?: string }) {
   const common = { viewBox: '0 0 60 30', className, 'aria-hidden': true as const, focusable: 'false' as const };
   if (locale === 'es') {
     return (
@@ -178,4 +178,26 @@ export default function LocalePicker() {
       )}
     </div>
   );
+}
+// Bandera de China: el Flag original no tenía caso zh y caía al fallback.
+// SVG oficial con las 4 estrellas rotadas hacia la mayor, sin <use> ni ids
+// duplicados (el picker renderiza varias banderas a la vez).
+export function Flag({ locale, className }: { locale: Locale; className?: string }) {
+  if (locale === 'zh') {
+    const star = 'm0-30 17.634 54.27-46.166-33.54h57.064l-46.166 33.54Z';
+    const m = 'matrix(3 0 0 3 150 150)';
+    return (
+      <svg viewBox="0 0 900 600" className={className} aria-hidden="true" preserveAspectRatio="xMidYMid slice">
+        <path fill="#EE1C25" d="M0 0h900v600H0" />
+        <g fill="#FF0">
+          <path transform={m} d={star} />
+          <path transform="rotate(23.036 2.784 766.082)" d={star} />
+          <path transform="rotate(45.87 38.201 485.396)" d={star} />
+          <path transform="rotate(69.945 29.892 362.328)" d={star} />
+          <path transform="rotate(20.66 -590.66 957.955)" d={star} />
+        </g>
+      </svg>
+    );
+  }
+  return <FlagBase locale={locale} className={className} />;
 }

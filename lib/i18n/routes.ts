@@ -1,16 +1,20 @@
 import type { Metadata } from 'next';
 
-export const LOCALES = ['es', 'en', 'pt', 'ja'] as const;
+export const LOCALES = ['es', 'en', 'pt', 'ja', 'zh'] as const;
 export type Locale = (typeof LOCALES)[number];
 
 export const DEFAULT_LOCALE: Locale = 'es';
 /** El español vive en la raíz; sólo estos llevan prefijo en la URL. */
-export const PREFIXED: Locale[] = ['en', 'pt', 'ja'];
+export const PREFIXED: Locale[] = ['en', 'pt', 'ja', 'zh'];
 
 export const SITE = 'https://clipedia.net';
 
-export const HTML_LANG: Record<Locale, string> = { es: 'es', en: 'en', pt: 'pt-BR', ja: 'ja' };
-export const OG_LOCALE: Record<Locale, string> = { es: 'es_ES', en: 'en_US', pt: 'pt_BR', ja: 'ja_JP' };
+export const HTML_LANG: Record<Locale, string> = { es: 'es', en: 'en', pt: 'pt-BR', ja: 'ja',
+  zh: 'zh-CN',
+};
+export const OG_LOCALE: Record<Locale, string> = { es: 'es_ES', en: 'en_US', pt: 'pt_BR', ja: 'ja_JP',
+  zh: 'zh_CN',
+};
 
 export type PageKey = 'home' | 'plus' | 'studio' | 'conversor';
 export const PAGE_PATH: Record<PageKey, string> = {
@@ -146,6 +150,28 @@ export const SEO: Record<Locale, Record<PageKey, Seo>> = {
       title: '無料の動画・音声変換 — MP4・MOV・GIF・MP3 | Clipedia',
       description: '動画と音声をブラウザ内で一括変換：MP4・MOV・MKV・GIF・MP3・WAV・FLAC。アップロードなし、容量制限なし、水印なし。',
       keywords: ['動画変換 無料', 'MP4 MP3 変換', '動画 GIF 変換', '一括 変換', 'アップロードなし 変換'],
+    },
+  },
+  zh: {
+    home: {
+      title: "Clipedia — 免版税视频素材与浏览器视频编辑器",
+      description: "免费下载免版税视频素材，无水印。大图预览，全部在浏览器内编辑 — 不会上传到服务器。",
+      keywords: ["免版税素材","免费 B-roll","视频素材","在线视频编辑器","竖屏素材","下载 4K 素材"],
+    },
+    plus: {
+      title: "Clipedia Plus — 价格：每月 USD 4.99 或每年 USD 39.99",
+      description: "无限量 1080p 与 4K 下载与导出、Subtitle Studio 与专业格式。720p 始终免费无限量，无水印。",
+      keywords: ["Clipedia Plus","Clipedia 价格","4K 素材无限量","视频编辑器价格"],
+    },
+    studio: {
+      title: "Clipedia Studio — 在浏览器中运行的视频编辑器",
+      description: "多轨编辑器，支持色度抠像、卡拉OK字幕、30+ 转场，最高 4K 导出。全部在你的设备上处理：文件永不上传。",
+      keywords: ["浏览器视频编辑器","免费视频编辑器","卡拉OK字幕","在线色度抠像","不上传编辑视频"],
+    },
+    conversor: {
+      title: "免费视频与音频转换器 — MP4、MOV、GIF、MP3 | Clipedia",
+      description: "在浏览器内批量转换视频与音频为 MP4、MOV、MKV、GIF、MP3、WAV 与 FLAC。无需上传，不限大小，无水印。",
+      keywords: ["免费视频转换器","MP4 转 MP3","视频转 GIF","批量转换","不上传转换视频"],
     },
   },
 };

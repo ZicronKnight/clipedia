@@ -1,4 +1,6 @@
 import type { LegalDoc } from '@/components/LegalRich';
+import { translateLegal, LEGAL_LABELS_ZH } from './legal-zh';
+import { PRIVACY_ZH, PRIVACY_LABELS_ZH } from './privacy-zh';
 
 const es: LegalDoc = {
   eyebrow: 'Documento legal', title: 'Política de Privacidad',
@@ -204,11 +206,21 @@ const ja: LegalDoc = {
   ],
 };
 
-export const PRIVACY_DICTS: Record<'es' | 'en' | 'pt' | 'ja', LegalDoc> = { es, en, pt, ja };
+export const PRIVACY_DICTS: Record<'es' | 'en' | 'pt' | 'ja' | 'zh', LegalDoc> = { es, en, pt, ja };
 
-export const PRIVACY_LINK_LABELS: Record<'es' | 'en' | 'pt' | 'ja', Record<string, string>> = {
+export const PRIVACY_LINK_LABELS: Record<'es' | 'en' | 'pt' | 'ja' | 'zh', Record<string, string>> = {
   es: { terms: 'Términos y Condiciones', refunds: 'Política de reembolsos', account: 'portal de tu cuenta', accountFooter: 'Tu cuenta', ai: 'Uso de IA', supabase: 'supabase.com/privacy', paddle: 'freemius.com/privacy', contact: 'soporte@clipedia.net' },
   en: { terms: 'Terms and Conditions', refunds: 'Refund Policy', account: 'account portal', accountFooter: 'Your account', ai: 'AI use', supabase: 'supabase.com/privacy', paddle: 'freemius.com/privacy', contact: 'soporte@clipedia.net' },
   pt: { terms: 'Termos e Condições', refunds: 'Política de Reembolsos', account: 'portal da sua conta', accountFooter: 'Sua conta', ai: 'Uso de IA', supabase: 'supabase.com/privacy', paddle: 'freemius.com/privacy', contact: 'soporte@clipedia.net' },
   ja: { terms: '利用規約', refunds: '返金ポリシー', account: 'アカウントポータル', accountFooter: 'アカウント', ai: 'AIの利用', supabase: 'supabase.com/privacy', paddle: 'freemius.com/privacy', contact: 'soporte@clipedia.net' },
 };
+// 中文: mismo documento que el español, traducido cláusula por cláusula.
+Object.assign(PRIVACY_DICTS, { zh: PRIVACY_ZH });
+Object.assign(PRIVACY_LINK_LABELS, { zh: PRIVACY_LABELS_ZH });
+if (typeof window !== 'undefined') {
+  const w = window as unknown as Record<string, unknown>;
+  const bag = (w.__legalEs ?? {}) as Record<string, unknown>;
+  bag['PRIVACY_DICTS'] = PRIVACY_DICTS.es;
+  bag['PRIVACY_LINK_LABELS'] = PRIVACY_LINK_LABELS.es;
+  w.__legalEs = bag;
+}

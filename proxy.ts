@@ -1,8 +1,10 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import { LOCALIZED_HEADS } from '@/lib/i18n/localized-routes';
 
-const PREFIXED = ['en', 'pt', 'ja'];
-const ALL = ['es', 'en', 'pt', 'ja'];
+// Fuente de verdad: lib/i18n/routes.ts (LOCALES / PREFIXED).
+const PREFIXED = ['en', 'pt', 'ja', 'zh'];
+const ALL = ['es', 'en', 'pt', 'ja', 'zh'];
 
 export function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
@@ -15,23 +17,37 @@ export function proxy(req: NextRequest) {
   ) {
     return new NextResponse('Not found', { status: 404 });
   }
-  const seg = pathname.split('/').filter(Boolean)[0];
+  const parts = pathname.split('/').filter(Boolean);
+const seg = parts[0] || '';
+const cookie = req.cookies.get('clipedia_locale')?.value;
+const pref = cookie && PREFIXED.includes(cookie) ? cookie : null;
+const bare = '/' + parts.join('/');
 
-  // /es y /es/... canonicalizan a la raíz: una sola URL por contenido.
-  if (seg === 'es') {
-    const bare = '/' + pathname.split('/').filter(Boolean).slice(1).join('/');
-    const url = req.nextUrl.clone();
-    url.pathname = bare === '/' ? '/' : bare.replace(/\/+$/, '');
-    return NextResponse.redirect(url, 308);
-  }
+// /es y /es/... canonicalizan: una sola URL por contenido.
+if (seg === 'es') {
+  const rest = '/' + parts.slice(1).join('/');
+  const restHead = parts[1] || '';
+  const target = pref && LOCALIZED_HEADS.includes(restHead)
+    ? '/' + pref + (rest === '/' ? '' : rest)
+    : rest;
+  const url = req.nextUrl.clone();
+  url.pathname = target === '' ? '/' : target.replace(/\/+$/, '');
+  return NextResponse.redirect(url, 308);
+}
 
-  const fromPath = PREFIXED.includes(seg) ? seg : null;
-  const cookie = req.cookies.get('clipedia_locale')?.value;
-  const locale = fromPath || 'es';
+// Sin prefijo pero con idioma elegido: lo llevamos a su versión con prefijo.
+// 307 y no 308: depende de una cookie, no puede quedar cacheado para siempre.
+// Solo rutas que existen bajo app/[locale], para no mandar a un 404.
+if (!PREFIXED.includes(seg) && pref && LOCALIZED_HEADS.includes(seg)) {
+  const url = req.nextUrl.clone();
+  url.pathname = '/' + pref + (bare === '/' ? '' : bare);
+  return NextResponse.redirect(url, 307);
+}
 
-  const headers = new Headers(req.headers);
-  headers.set('x-clipedia-locale', locale);
-  return NextResponse.next({ request: { headers } });
+const locale = PREFIXED.includes(seg) ? seg : 'es';
+const headers = new Headers(req.headers);
+headers.set('x-clipedia-locale', locale);
+return NextResponse.next({ request: { headers } });
 }
 
 export const config = {

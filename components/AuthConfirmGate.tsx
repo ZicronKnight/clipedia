@@ -16,7 +16,8 @@ const AUTH_KEYS = [
 const cx = (...p: (string | false | null | undefined)[]) => p.filter(Boolean).join(' ');
 
 export default function AuthConfirmGate() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const pre = locale === 'es' ? '' : '/' + locale;
   const sbRef = useRef<ReturnType<typeof createClient> | null>(null);
   if (!sbRef.current) sbRef.current = createClient();
   const supabase = sbRef.current;
@@ -166,7 +167,7 @@ export default function AuthConfirmGate() {
     setSending(true); setNote('');
     const { error } = await supabase.auth.resend({
       type: 'signup', email: target,
-      options: { emailRedirectTo: window.location.origin + '/auth/confirm' },
+      options: { emailRedirectTo: window.location.origin + pre + '/auth/confirm' },
     });
     if (error) setNote(t('auth.expired.failed') + ' · ' + error.message);
     else setNote(t('auth.expired.sent'));
@@ -239,8 +240,8 @@ export default function AuthConfirmGate() {
 
             {good ? (
               <div className="mt-6 space-y-2">
-                <Link href="/studio" onClick={close} className="block rounded-xl bg-gradient-to-r from-cyan-400 to-violet-500 py-3 text-[13px] font-black text-[#04101f] transition hover:brightness-110">{t('auth.confirm.studio')}</Link>
-                <Link href="/" onClick={close} className="block rounded-xl border border-slate-700 bg-slate-900/70 py-2.5 text-[12px] font-bold text-slate-300 transition hover:border-cyan-400 hover:text-cyan-200">{t('auth.confirm.clips')}</Link>
+                <Link href={pre + '/studio'} onClick={close} className="block rounded-xl bg-gradient-to-r from-cyan-400 to-violet-500 py-3 text-[13px] font-black text-[#04101f] transition hover:brightness-110">{t('auth.confirm.studio')}</Link>
+                <Link href={pre || '/'} onClick={close} className="block rounded-xl border border-slate-700 bg-slate-900/70 py-2.5 text-[12px] font-bold text-slate-300 transition hover:border-cyan-400 hover:text-cyan-200">{t('auth.confirm.clips')}</Link>
               </div>
             ) : (
               <>
@@ -256,7 +257,7 @@ export default function AuthConfirmGate() {
                 <div className="mt-2.5 flex gap-2">
                   <button type="button" onClick={() => void retry()}
                     className="flex-1 rounded-xl border border-slate-700 bg-slate-900/70 py-2.5 text-[12px] font-bold text-slate-300 transition hover:border-cyan-400 hover:text-cyan-200">{t('auth.retry')}</button>
-                  <Link href="/login" onClick={close}
+                  <Link href={pre + '/login'} onClick={close}
                     className="flex-1 rounded-xl border border-slate-700 bg-slate-900/70 py-2.5 text-center text-[12px] font-bold text-slate-300 transition hover:border-cyan-400 hover:text-cyan-200">{t('auth.error.login')}</Link>
                 </div>
 

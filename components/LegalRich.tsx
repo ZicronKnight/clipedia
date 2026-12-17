@@ -1,6 +1,7 @@
 'use client';
 import React from 'react';
 import Link from 'next/link';
+import { useI18n } from '@/lib/i18n';
 
 export type LegalClause = { t: string; body?: string; listTitle?: string; list?: string[]; after?: string };
 export type LegalDoc = {
@@ -25,6 +26,8 @@ const CODE_TOKENS: Record<string, string> = {
 
 /** Texto con **negritas**, tokens de link {privacy} {supabase} {contact} y tokens de código {indexeddb} */
 export function Rich({ text, labels }: { text: string; labels?: Record<string, string> }) {
+  const { locale } = useI18n();
+  const pre = !locale || locale === 'es' ? '' : '/' + locale.split('-')[0];
   const parts = text.split(/(\*\*[^*]+\*\*|\{[a-z_]+\})/g);
   return (
     <>
@@ -38,10 +41,11 @@ export function Rich({ text, labels }: { text: string; labels?: Record<string, s
         if (CODE_TOKENS[k]) {
           return <code key={i} className="rounded bg-white/[0.06] px-1 py-0.5 font-mono text-[11px] text-slate-300">{CODE_TOKENS[k]}</code>;
         }
-        const href = TOKEN_HREF[k];
+        const rawHref = TOKEN_HREF[k];
+    const href = rawHref && rawHref.startsWith('/') ? pre + rawHref : rawHref;
         if (!href) return <React.Fragment key={i}>{p}</React.Fragment>;
         const cls = 'text-cyan-300 underline-offset-4 hover:underline';
-        const label = labels?.[k] ?? (k === 'contact' ? 'soporte@clipedia.net' : href);
+        const label = labels?.[k] ?? (k === 'contact' ? 'soporte@clipedia.net' : rawHref);
         if (href.startsWith('mailto:')) return <a key={i} href={href} className={cls}>{label}</a>;
         if (href.startsWith('http')) return <a key={i} href={href} target="_blank" rel="noopener" className={cls}>{label}</a>;
         return <Link key={i} href={href} className={cls}>{label}</Link>;

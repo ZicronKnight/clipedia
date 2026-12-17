@@ -31,6 +31,18 @@ const FS_TEXT: Record<string, {
     portalError: 'No se pudo abrir el portal. Escribinos a soporte@clipedia.net.',
     expired: 'Vencida', renewal: 'Renueva / vence', license: 'Licencia',
   },
+  zh: {
+    provider: 'Freemius',
+    manageTitle: "账单与取消",
+    manageBody: "你的订阅由 Freemius 作为登记商户管理。在其门户中可以取消订阅、更换银行卡并下载发票。取消后，已付费周期结束前仍可继续使用。",
+    manageBtn: "打开账单门户",
+    working: "正在打开…",
+    maintainNote: "重新开启续费需要在 Freemius 门户中操作。",
+    portalError: "无法打开门户。请写信到 soporte@clipedia.net。",
+    expired: "已过期",
+    renewal: "续费 / 到期",
+    license: "许可证",
+  },
   en: {
     provider: 'Freemius', manageTitle: 'Billing and cancellation',
     manageBody: 'Your subscription is handled by Freemius as merchant of record. From their portal you can cancel, change your card and download invoices. If you cancel, you keep access until the end of the paid period.',
@@ -156,7 +168,7 @@ export default function BillingContent() {
   };
 
   const fmt = (iso: string | null) => iso
-    ? new Date(iso).toLocaleDateString(locale === 'ja' ? 'ja-JP' : locale === 'pt' ? 'pt-BR' : locale === 'en' ? 'en-US' : 'es-UY', { day: 'numeric', month: 'long', year: 'numeric' })
+    ? new Date(iso).toLocaleDateString(({ ja: 'ja-JP', pt: 'pt-BR', en: 'en-US', zh: 'zh-CN' } as Record<string, string>)[locale] || 'es-UY', { day: 'numeric', month: 'long', year: 'numeric' })
     : '—';
 
   const shell = 'mx-auto max-w-[760px] px-5 py-16 sm:px-7';

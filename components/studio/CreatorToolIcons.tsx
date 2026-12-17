@@ -46,6 +46,18 @@ export function IconOpeningStudio({ className }: IconProps) {
   );
 }
 
+/** T de título sobre línea de base: composición tipográfica. */
+export function IconTitleStudio({ className }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M4.6 6.4V4.6h14.8v1.8" />
+      <path d="M12 4.6v12.2" />
+      <path d="M9.2 16.8h5.6" />
+      <path d="M3.4 20.4h17.2" opacity=".55" />
+    </svg>
+  );
+}
+
 export function IconToolLock({ className }: IconProps) {
   return (
     <svg {...base} strokeWidth={2} className={className}>
@@ -55,7 +67,7 @@ export function IconToolLock({ className }: IconProps) {
   );
 }
 
-export type CreatorToolId = 'comment' | 'media' | 'opening';
+export type CreatorToolId = 'comment' | 'media' | 'opening' | 'title';
 
 export const CREATOR_TOOLS: {
   id: CreatorToolId;
@@ -94,5 +106,15 @@ export const CREATOR_TOOLS: {
     tile:
       'border-violet-400/30 bg-violet-500/15 text-violet-300 group-hover:border-violet-300/60',
     title: 'text-violet-100',
+  },
+  {
+    id: 'title',
+    plus: true,
+    Icon: IconTitleStudio,
+    frame:
+      'border-amber-500/35 bg-amber-500/[0.07] hover:border-amber-400/70 hover:bg-amber-500/15',
+    tile:
+      'border-amber-400/30 bg-amber-500/15 text-amber-300 group-hover:border-amber-300/60',
+    title: 'text-amber-100',
   },
 ];

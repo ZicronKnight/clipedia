@@ -1,0 +1,248 @@
+{
+  "name": "Clipedia Font Library",
+  "version": 1,
+  "source": "Google Fonts",
+  "notes": "Fonts are downloaded on the user's development machine by the included script. Review each family license before redistributing.",
+  "families": [
+    {
+      "family": "Bebas Neue",
+      "slug": "bebasneue",
+      "category": "cinematic",
+      "description": "Condensed trailer titles"
+    },
+    {
+      "family": "Anton",
+      "slug": "anton",
+      "category": "cinematic",
+      "description": "Heavy display titles"
+    },
+    {
+      "family": "Oswald",
+      "slug": "oswald",
+      "category": "cinematic",
+      "description": "Condensed editorial and trailer titles"
+    },
+    {
+      "family": "Barlow Condensed",
+      "slug": "barlowcondensed",
+      "category": "cinematic",
+      "description": "Versatile condensed sans"
+    },
+    {
+      "family": "Archivo Black",
+      "slug": "archivoblack",
+      "category": "cinematic",
+      "description": "Bold cinematic headlines"
+    },
+    {
+      "family": "League Spartan",
+      "slug": "leaguespartan",
+      "category": "cinematic",
+      "description": "Geometric heavy headlines"
+    },
+    {
+      "family": "Cinzel",
+      "slug": "cinzel",
+      "category": "elegant",
+      "description": "Classical cinematic serif"
+    },
+    {
+      "family": "Cormorant Garamond",
+      "slug": "cormorantgaramond",
+      "category": "elegant",
+      "description": "Elegant high-contrast serif"
+    },
+    {
+      "family": "Playfair Display",
+      "slug": "playfairdisplay",
+      "category": "elegant",
+      "description": "Editorial serif"
+    },
+    {
+      "family": "Bodoni Moda",
+      "slug": "bodonimoda",
+      "category": "elegant",
+      "description": "Luxury fashion serif"
+    },
+    {
+      "family": "DM Serif Display",
+      "slug": "dmserifdisplay",
+      "category": "elegant",
+      "description": "Expressive display serif"
+    },
+    {
+      "family": "Marcellus",
+      "slug": "marcellus",
+      "category": "elegant",
+      "description": "Roman-inspired title serif"
+    },
+    {
+      "family": "Space Grotesk",
+      "slug": "spacegrotesk",
+      "category": "modern",
+      "description": "Modern geometric sans"
+    },
+    {
+      "family": "Sora",
+      "slug": "sora",
+      "category": "modern",
+      "description": "Contemporary geometric sans"
+    },
+    {
+      "family": "Unbounded",
+      "slug": "unbounded",
+      "category": "modern",
+      "description": "Futuristic display typography"
+    },
+    {
+      "family": "Rajdhani",
+      "slug": "rajdhani",
+      "category": "modern",
+      "description": "Technical condensed sans"
+    },
+    {
+      "family": "Exo 2",
+      "slug": "exo2",
+      "category": "modern",
+      "description": "Sci-fi inspired sans"
+    },
+    {
+      "family": "Manrope",
+      "slug": "manrope",
+      "category": "modern",
+      "description": "Clean modern interface and subtitle font"
+    },
+    {
+      "family": "Allura",
+      "slug": "allura",
+      "category": "script",
+      "description": "Elegant handwritten script"
+    },
+    {
+      "family": "Great Vibes",
+      "slug": "greatvibes",
+      "category": "script",
+      "description": "Formal calligraphic script"
+    },
+    {
+      "family": "Caveat",
+      "slug": "caveat",
+      "category": "script",
+      "description": "Casual handwritten lettering"
+    },
+    {
+      "family": "Dancing Script",
+      "slug": "dancingscript",
+      "category": "script",
+      "description": "Expressive connected script"
+    },
+    {
+      "family": "Satisfy",
+      "slug": "satisfy",
+      "category": "script",
+      "description": "Retro handwritten script"
+    },
+    {
+      "family": "Special Elite",
+      "slug": "specialelite",
+      "category": "vintage",
+      "description": "Typewriter texture"
+    },
+    {
+      "family": "IBM Plex Mono",
+      "slug": "ibmplexmono",
+      "category": "vintage",
+      "description": "Technical monospaced"
+    },
+    {
+      "family": "Space Mono",
+      "slug": "spacemono",
+      "category": "vintage",
+      "description": "Retro-futuristic monospaced"
+    },
+    {
+      "family": "Abril Fatface",
+      "slug": "abrilfatface",
+      "category": "vintage",
+      "description": "High-contrast editorial display"
+    },
+    {
+      "family": "Alfa Slab One",
+      "slug": "alfaslabone",
+      "category": "vintage",
+      "description": "Heavy slab display"
+    },
+    {
+      "family": "Inter",
+      "slug": "inter",
+      "category": "general",
+      "description": "Neutral UI and subtitle sans"
+    },
+    {
+      "family": "Montserrat",
+      "slug": "montserrat",
+      "category": "general",
+      "description": "Geometric all-purpose sans"
+    },
+    {
+      "family": "Poppins",
+      "slug": "poppins",
+      "category": "general",
+      "description": "Rounded geometric sans"
+    },
+    {
+      "family": "Roboto",
+      "slug": "roboto",
+      "category": "general",
+      "description": "Neutral workhorse sans"
+    },
+    {
+      "family": "Lato",
+      "slug": "lato",
+      "category": "general",
+      "description": "Humanist sans"
+    },
+    {
+      "family": "Raleway",
+      "slug": "raleway",
+      "category": "general",
+      "description": "Elegant modern sans"
+    },
+    {
+      "family": "Nunito",
+      "slug": "nunito",
+      "category": "general",
+      "description": "Soft rounded sans"
+    },
+    {
+      "family": "Merriweather",
+      "slug": "merriweather",
+      "category": "general",
+      "description": "Readable serif"
+    },
+    {
+      "family": "Source Code Pro",
+      "slug": "sourcecodepro",
+      "category": "general",
+      "description": "Code and technical labels"
+    },
+    {
+      "family": "Libre Baskerville",
+      "slug": "librebaskerville",
+      "category": "general",
+      "description": "Classic readable serif"
+    },
+    {
+      "family": "Barlow",
+      "slug": "barlow",
+      "category": "general",
+      "description": "Modern grotesk sans"
+    },
+    {
+      "family": "Outfit",
+      "slug": "outfit",
+      "category": "general",
+      "description": "Contemporary geometric sans"
+    }
+  ]
+}

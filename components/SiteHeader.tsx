@@ -1,6 +1,6 @@
 'use client';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import Link from 'next/link';
+import { LocaleLink as Link } from '@/lib/i18n';
 import { usePathname } from 'next/navigation';
 import { createPortal } from 'react-dom';
 import LocalePicker from './LocalePicker';

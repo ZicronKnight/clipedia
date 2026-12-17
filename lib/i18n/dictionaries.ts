@@ -3,6 +3,8 @@ import { PLUS_DICTS } from './plus';
 import { CONVERTER_DICTS } from './converter';
 import { AUTH_DICTS } from './auth';
 import { LEGAL_DICTS } from './legal';
+import { zhOverlay, deepMerge } from './dictionaries.zh';
+import { translateTree, zhPendientes } from './zh-translate';
 
 export const es = {
 
@@ -357,3 +359,8 @@ export const DICTS = {
   pt: { ...pt, studio: STUDIO_DICTS.pt, converter: CONVERTER_DICTS.pt, plus: PLUS_DICTS.pt, auth: AUTH_DICTS.pt, refunds: LEGAL_DICTS.pt.refunds, account: LEGAL_DICTS.pt.account },
   ja: { ...ja, studio: STUDIO_DICTS.ja, converter: CONVERTER_DICTS.ja, plus: PLUS_DICTS.ja, auth: AUTH_DICTS.ja, refunds: LEGAL_DICTS.ja.refunds, account: LEGAL_DICTS.ja.account },
 };
+
+// 中文 se deriva del diccionario español YA construido: hereda studio,
+// converter y plus completos, y el overlay pisa solo lo traducido.
+Object.assign(DICTS, { zh: translateTree(DICTS.es) });
+if (typeof window !== 'undefined') (window as unknown as Record<string, unknown>).__zhPendientes = zhPendientes();

@@ -16,9 +16,14 @@ import { useI18n } from '@/lib/i18n';
 import { usePlan, limitFor } from '@/lib/plan';
 import { SubtitleStudioModal, type SubtitleStudioStyle, type SubtitleStudioTarget } from './SubtitleStudioPlus';
 import { OpeningStudio } from './OpeningStudio';
+import { TitleStudio } from './TitleStudio';
 import { CREATOR_TOOLS, IconToolLock } from './CreatorToolIcons';
 import { creatorToolsDict } from '@/lib/i18n/creator-tools';
+import { studioProjectDict } from '@/lib/i18n/studio-project';
 import { CREATOR_TOOL_LOGOS } from '@/lib/creator-tool-logos';
+import { FONT_STACKS, FONT_VARIANTS } from './clipediaFonts';
+import { buildCpediaDoc, serializeCpedia, parseCpedia, downloadCpedia, fileMatchesAsset, OFFLINE_IMAGE } from './cpediaProject';
+import type { CpediaAsset, CpediaDoc } from './cpediaProject';
 
 
 type TransitionType =
@@ -41,6 +46,7 @@ type Clip = {
 cropX: number; cropY: number;
 hasAudio?: boolean;
 bytes?: number;
+gen?: string;
 filter?: FilterType;
 adjust?: FilterSpec;
   transition?: { type: TransitionType; duration: number };
@@ -48,6 +54,7 @@ adjust?: FilterSpec;
 type ImageOverlay = {
 chroma?: boolean; chromaColor?: string; chromaSimilarity?: number; chromaBlend?: number;
 sticker?: { frames: number; fps: number; fw: number; fh: number; loop: boolean };
+gen?: string;
   id: string; assetId: string; name: string; url: string; start: number; end: number;
   x: number; y: number; size: number; rotate: 0 | 90 | 180 | 270; fadeIn: number; fadeOut: number;
 animIn?: OverlayAnim; animInDur?: number; animOut?: OverlayAnimOut; animOutDur?: number;
@@ -149,11 +156,12 @@ fadeIn: number; fadeOut: number; muted: boolean; volume?: number; shape: Overlay
 animIn?: OverlayAnim; animInDur?: number; animOut?: OverlayAnimOut; animOutDur?: number;
 chroma?: boolean; chromaColor?: string; chromaSimilarity?: number; chromaBlend?: number;
 lane?: number; laneId?: string;
+gen?: string;
 };
 
 type TextOverlay = {
   id: string; text: string; start: number; end: number; x: number; y: number; size: number; bold: boolean;
-  font: 'sans' | 'serif' | 'mono' | 'roboto' | 'playfair' | 'montserrat' | 'opensans' | 'lato' | 'oswald' | 'raleway' | 'poppins' | 'merriweather' | 'nunito';
+  font: string;
   color: string; fadeIn: number; fadeOut: number; outline?: boolean;
   kind?: 'texto' | 'subtitulo'; laneId?: string; animIn?: OverlayAnim; animInDur?: number; animOut?: OverlayAnimOut; animOutDur?: number;
   subStyle?: SubtitleStyle; highlightColor?: string; words?: WordTiming[];
@@ -163,6 +171,7 @@ type TextOverlay = {
 type AudioTrack = {
   id: string; assetId: string; name: string; url: string; duration: number; offset: number; start: number;
   volume: number; fadeIn: number; fadeOut: number; muted: boolean; peaks: number[]; sourceVideoId?: string; released?: boolean; laneId?: string;
+gen?: string;
 };
 
 type TimelineLaneKind = 'audio' | 'image' | 'video' | 'text' | 'subtitle';
@@ -374,28 +383,85 @@ if (sp.blur) f.push(`gblur=sigma=${sp.blur}`);
 return f.join(',');
 }
 
-const FONT_STACKS: Record<TextOverlay['font'], string> = {
-  sans: '"Roboto", sans-serif', serif: '"Merriweather", serif', mono: '"Source Code Pro", monospace',
-  roboto: '"Roboto", sans-serif', playfair: '"Playfair Display", serif', montserrat: '"Montserrat", sans-serif',
-  opensans: '"Open Sans", sans-serif', lato: '"Lato", sans-serif', oswald: '"Oswald", sans-serif',
-  raleway: '"Raleway", sans-serif', poppins: '"Poppins", sans-serif', merriweather: '"Merriweather", serif', nunito: '"Nunito", sans-serif',
-};
-const FONT_VARIANTS: Record<TextOverlay['font'], { regular: string; bold: string }> = {
-  sans: { regular: '/fonts/Roboto-Regular.ttf', bold: '/fonts/Roboto-Bold.ttf' },
-  serif: { regular: '/fonts/Merriweather-Regular.ttf', bold: '/fonts/Merriweather-Bold.ttf' },
-  mono: { regular: '/fonts/SourceCodePro-Regular.ttf', bold: '/fonts/SourceCodePro-Bold.ttf' },
-  roboto: { regular: '/fonts/Roboto-Regular.ttf', bold: '/fonts/Roboto-Bold.ttf' },
-  playfair: { regular: '/fonts/PlayfairDisplay-Regular.ttf', bold: '/fonts/PlayfairDisplay-Bold.ttf' },
-  montserrat: { regular: '/fonts/Montserrat-Regular.ttf', bold: '/fonts/Montserrat-Bold.ttf' },
-  opensans: { regular: '/fonts/OpenSans-Regular.ttf', bold: '/fonts/OpenSans-Bold.ttf' },
-  lato: { regular: '/fonts/Lato-Regular.ttf', bold: '/fonts/Lato-Bold.ttf' },
-  oswald: { regular: '/fonts/Oswald-Regular.ttf', bold: '/fonts/Oswald-Bold.ttf' },
-  raleway: { regular: '/fonts/Raleway-Regular.ttf', bold: '/fonts/Raleway-Bold.ttf' },
-  poppins: { regular: '/fonts/Poppins-Regular.ttf', bold: '/fonts/Poppins-Bold.ttf' },
-  merriweather: { regular: '/fonts/Merriweather-Regular.ttf', bold: '/fonts/Merriweather-Bold.ttf' },
-  nunito: { regular: '/fonts/Nunito-Regular.ttf', bold: '/fonts/Nunito-Bold.ttf' },
-};
-const FONT_FACE_CSS = `@font-face { font-family: 'Roboto'; src: url('/fonts/Roboto-Regular.ttf') format('truetype'); font-weight: 400; font-display: swap; } @font-face { font-family: 'Roboto'; src: url('/fonts/Roboto-Bold.ttf') format('truetype'); font-weight: 700; font-display: swap; } @font-face { font-family: 'Merriweather'; src: url('/fonts/Merriweather-Regular.ttf') format('truetype'); font-weight: 400; font-display: swap; } @font-face { font-family: 'Merriweather'; src: url('/fonts/Merriweather-Bold.ttf') format('truetype'); font-weight: 700; font-display: swap; } @font-face { font-family: 'Source Code Pro'; src: url('/fonts/SourceCodePro-Regular.ttf') format('truetype'); font-weight: 400; font-display: swap; } @font-face { font-family: 'Source Code Pro'; src: url('/fonts/SourceCodePro-Bold.ttf') format('truetype'); font-weight: 700; font-display: swap; } @font-face { font-family: 'Playfair Display'; src: url('/fonts/PlayfairDisplay-Regular.ttf') format('truetype'); font-weight: 400; font-display: swap; } @font-face { font-family: 'Playfair Display'; src: url('/fonts/PlayfairDisplay-Bold.ttf') format('truetype'); font-weight: 700; font-display: swap; } @font-face { font-family: 'Montserrat'; src: url('/fonts/Montserrat-Regular.ttf') format('truetype'); font-weight: 400; font-display: swap; } @font-face { font-family: 'Montserrat'; src: url('/fonts/Montserrat-Bold.ttf') format('truetype'); font-weight: 700; font-display: swap; } @font-face { font-family: 'Open Sans'; src: url('/fonts/OpenSans-Regular.ttf') format('truetype'); font-weight: 400; font-display: swap; } @font-face { font-family: 'Open Sans'; src: url('/fonts/OpenSans-Bold.ttf') format('truetype'); font-weight: 700; font-display: swap; } @font-face { font-family: 'Lato'; src: url('/fonts/Lato-Regular.ttf') format('truetype'); font-weight: 400; font-display: swap; } @font-face { font-family: 'Lato'; src: url('/fonts/Lato-Bold.ttf') format('truetype'); font-weight: 700; font-display: swap; } @font-face { font-family: 'Oswald'; src: url('/fonts/Oswald-Regular.ttf') format('truetype'); font-weight: 400; font-display: swap; } @font-face { font-family: 'Oswald'; src: url('/fonts/Oswald-Bold.ttf') format('truetype'); font-weight: 700; font-display: swap; } @font-face { font-family: 'Raleway'; src: url('/fonts/Raleway-Regular.ttf') format('truetype'); font-weight: 400; font-display: swap; } @font-face { font-family: 'Raleway'; src: url('/fonts/Raleway-Bold.ttf') format('truetype'); font-weight: 700; font-display: swap; } @font-face { font-family: 'Poppins'; src: url('/fonts/Poppins-Regular.ttf') format('truetype'); font-weight: 400; font-display: swap; } @font-face { font-family: 'Poppins'; src: url('/fonts/Poppins-Bold.ttf') format('truetype'); font-weight: 700; font-display: swap; } @font-face { font-family: 'Nunito'; src: url('/fonts/Nunito-Regular.ttf') format('truetype'); font-weight: 400; font-display: swap; } @font-face { font-family: 'Nunito'; src: url('/fonts/Nunito-Bold.ttf') format('truetype'); font-weight: 700; font-display: swap; }`;
+const FONT_FACE_CSS = `@font-face{font-family:"Bebas Neue";src:url("/fonts/clipedia/bebasneue/bebasneue-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Anton";src:url("/fonts/clipedia/anton/anton-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Oswald";src:url("/fonts/clipedia/oswald/oswald-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Barlow Condensed";src:url("/fonts/clipedia/barlowcondensed/barlowcondensed-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Barlow Condensed";src:url("/fonts/clipedia/barlowcondensed/barlowcondensed-500-2.woff2") format("woff2");font-weight:500;font-style:normal;font-display:swap;}
+@font-face{font-family:"Barlow Condensed";src:url("/fonts/clipedia/barlowcondensed/barlowcondensed-600-3.woff2") format("woff2");font-weight:600;font-style:normal;font-display:swap;}
+@font-face{font-family:"Barlow Condensed";src:url("/fonts/clipedia/barlowcondensed/barlowcondensed-700-4.woff2") format("woff2");font-weight:700;font-style:normal;font-display:swap;}
+@font-face{font-family:"Barlow Condensed";src:url("/fonts/clipedia/barlowcondensed/barlowcondensed-800-5.woff2") format("woff2");font-weight:800;font-style:normal;font-display:swap;}
+@font-face{font-family:"Barlow Condensed";src:url("/fonts/clipedia/barlowcondensed/barlowcondensed-900-6.woff2") format("woff2");font-weight:900;font-style:normal;font-display:swap;}
+@font-face{font-family:"Archivo Black";src:url("/fonts/clipedia/archivoblack/archivoblack-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"League Spartan";src:url("/fonts/clipedia/leaguespartan/leaguespartan-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Cinzel";src:url("/fonts/clipedia/cinzel/cinzel-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Cormorant Garamond";src:url("/fonts/clipedia/cormorantgaramond/cormorantgaramond-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Playfair Display";src:url("/fonts/clipedia/playfairdisplay/playfairdisplay-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Bodoni Moda";src:url("/fonts/clipedia/bodonimoda/bodonimoda-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"DM Serif Display";src:url("/fonts/clipedia/dmserifdisplay/dmserifdisplay-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Marcellus";src:url("/fonts/clipedia/marcellus/marcellus-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Space Grotesk";src:url("/fonts/clipedia/spacegrotesk/spacegrotesk-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Sora";src:url("/fonts/clipedia/sora/sora-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Unbounded";src:url("/fonts/clipedia/unbounded/unbounded-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Rajdhani";src:url("/fonts/clipedia/rajdhani/rajdhani-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Rajdhani";src:url("/fonts/clipedia/rajdhani/rajdhani-500-2.woff2") format("woff2");font-weight:500;font-style:normal;font-display:swap;}
+@font-face{font-family:"Rajdhani";src:url("/fonts/clipedia/rajdhani/rajdhani-600-3.woff2") format("woff2");font-weight:600;font-style:normal;font-display:swap;}
+@font-face{font-family:"Rajdhani";src:url("/fonts/clipedia/rajdhani/rajdhani-700-4.woff2") format("woff2");font-weight:700;font-style:normal;font-display:swap;}
+@font-face{font-family:"Exo 2";src:url("/fonts/clipedia/exo2/exo2-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Manrope";src:url("/fonts/clipedia/manrope/manrope-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Allura";src:url("/fonts/clipedia/allura/allura-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Great Vibes";src:url("/fonts/clipedia/greatvibes/greatvibes-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Caveat";src:url("/fonts/clipedia/caveat/caveat-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Dancing Script";src:url("/fonts/clipedia/dancingscript/dancingscript-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Satisfy";src:url("/fonts/clipedia/satisfy/satisfy-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Special Elite";src:url("/fonts/clipedia/specialelite/specialelite-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"IBM Plex Mono";src:url("/fonts/clipedia/ibmplexmono/ibmplexmono-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"IBM Plex Mono";src:url("/fonts/clipedia/ibmplexmono/ibmplexmono-500-2.woff2") format("woff2");font-weight:500;font-style:normal;font-display:swap;}
+@font-face{font-family:"IBM Plex Mono";src:url("/fonts/clipedia/ibmplexmono/ibmplexmono-600-3.woff2") format("woff2");font-weight:600;font-style:normal;font-display:swap;}
+@font-face{font-family:"IBM Plex Mono";src:url("/fonts/clipedia/ibmplexmono/ibmplexmono-700-4.woff2") format("woff2");font-weight:700;font-style:normal;font-display:swap;}
+@font-face{font-family:"Space Mono";src:url("/fonts/clipedia/spacemono/spacemono-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Space Mono";src:url("/fonts/clipedia/spacemono/spacemono-700-2.woff2") format("woff2");font-weight:700;font-style:normal;font-display:swap;}
+@font-face{font-family:"Abril Fatface";src:url("/fonts/clipedia/abrilfatface/abrilfatface-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Alfa Slab One";src:url("/fonts/clipedia/alfaslabone/alfaslabone-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Inter";src:url("/fonts/clipedia/inter/inter-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Montserrat";src:url("/fonts/clipedia/montserrat/montserrat-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Poppins";src:url("/fonts/clipedia/poppins/poppins-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Poppins";src:url("/fonts/clipedia/poppins/poppins-500-2.woff2") format("woff2");font-weight:500;font-style:normal;font-display:swap;}
+@font-face{font-family:"Poppins";src:url("/fonts/clipedia/poppins/poppins-600-3.woff2") format("woff2");font-weight:600;font-style:normal;font-display:swap;}
+@font-face{font-family:"Poppins";src:url("/fonts/clipedia/poppins/poppins-700-4.woff2") format("woff2");font-weight:700;font-style:normal;font-display:swap;}
+@font-face{font-family:"Poppins";src:url("/fonts/clipedia/poppins/poppins-800-5.woff2") format("woff2");font-weight:800;font-style:normal;font-display:swap;}
+@font-face{font-family:"Poppins";src:url("/fonts/clipedia/poppins/poppins-900-6.woff2") format("woff2");font-weight:900;font-style:normal;font-display:swap;}
+@font-face{font-family:"Roboto";src:url("/fonts/clipedia/roboto/roboto-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Lato";src:url("/fonts/clipedia/lato/lato-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Lato";src:url("/fonts/clipedia/lato/lato-700-2.woff2") format("woff2");font-weight:700;font-style:normal;font-display:swap;}
+@font-face{font-family:"Lato";src:url("/fonts/clipedia/lato/lato-900-3.woff2") format("woff2");font-weight:900;font-style:normal;font-display:swap;}
+@font-face{font-family:"Raleway";src:url("/fonts/clipedia/raleway/raleway-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Nunito";src:url("/fonts/clipedia/nunito/nunito-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Merriweather";src:url("/fonts/clipedia/merriweather/merriweather-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Source Code Pro";src:url("/fonts/clipedia/sourcecodepro/sourcecodepro-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Libre Baskerville";src:url("/fonts/clipedia/librebaskerville/librebaskerville-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Barlow";src:url("/fonts/clipedia/barlow/barlow-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:"Barlow";src:url("/fonts/clipedia/barlow/barlow-500-2.woff2") format("woff2");font-weight:500;font-style:normal;font-display:swap;}
+@font-face{font-family:"Barlow";src:url("/fonts/clipedia/barlow/barlow-600-3.woff2") format("woff2");font-weight:600;font-style:normal;font-display:swap;}
+@font-face{font-family:"Barlow";src:url("/fonts/clipedia/barlow/barlow-700-4.woff2") format("woff2");font-weight:700;font-style:normal;font-display:swap;}
+@font-face{font-family:"Barlow";src:url("/fonts/clipedia/barlow/barlow-800-5.woff2") format("woff2");font-weight:800;font-style:normal;font-display:swap;}
+@font-face{font-family:"Barlow";src:url("/fonts/clipedia/barlow/barlow-900-6.woff2") format("woff2");font-weight:900;font-style:normal;font-display:swap;}
+@font-face{font-family:"Outfit";src:url("/fonts/clipedia/outfit/outfit-400-1.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;}`;
+const loadedCanvasFonts = new Set<string>();
+async function ensureStudioFontLoaded(fontKey: string, bold: boolean, sample = 'Clipedia Studio') {
+  if (typeof document === 'undefined' || !document.fonts) return;
+  const family = (FONT_STACKS[fontKey] || FONT_STACKS.roboto).split(',')[0].replace(/^['"]|['"]$/g, '');
+  const weight = bold ? 700 : 400;
+  const cacheKey = `${family}:${weight}`;
+  if (loadedCanvasFonts.has(cacheKey)) return;
+  try {
+    await document.fonts.load(`${weight} 48px "${family}"`, sample);
+    await document.fonts.ready;
+    loadedCanvasFonts.add(cacheKey);
+  } catch (error) {
+    console.warn(`[Clipedia Fonts] No se pudo cargar ${family}; se usará la fuente alternativa.`, error);
+  }
+}
 
 let counter = 0;
 function uid() { counter += 1; return `clip-${Date.now()}-${counter}`; }
@@ -712,7 +778,139 @@ function buildTextShadowCss(txt: TextOverlay): string {
   return parts.join(', ');
 }
 
+// ── PARIDAD DE ESCALA ───────────────────────────────────────────────────────
+// drawtext no puede escalar por frame: animExprFF calcula un factor que el
+// cuerpo original no podía aplicar. Este envoltorio dibuja el texto en una
+// capa transparente del tamaño justo, la escala con eval=frame y la compone
+// centrada en el ancla. Sin escala, el camino de siempre corre intacto.
+
+// ===== FUENTES CJK PARA EL EXPORT =====
+// El preview se ve bien porque el navegador cae en la fuente CJK del sistema.
+// FFmpeg carga UN archivo con freetype y no hace fallback: sin esta fuente,
+// han/kana/hangul salen como cuadraditos. Se resuelve una vez y queda en caché.
+type CjkKind = 'sc' | 'jp' | 'kr';
+const CJK_HAN = /[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/;
+const CJK_KANA = /[\u3040-\u30FF\u31F0-\u31FF]/;
+const CJK_HANGUL = /[\uAC00-\uD7AF\u1100-\u11FF\u3130-\u318F]/;
+function cjkKindOf(text: string): CjkKind | null {
+  const t = text || '';
+  if (CJK_HANGUL.test(t)) return 'kr';
+  if (CJK_KANA.test(t)) return 'jp';
+  if (CJK_HAN.test(t)) return 'sc';
+  return null;
+}
+const CJK_FS_NAME: Record<CjkKind, string> = { sc: 'cjk-sc.ttf', jp: 'cjk-jp.ttf', kr: 'cjk-kr.ttf' };
+// Orden: archivo local (offline) → espejos CDN. El primero que responda gana.
+const CJK_SOURCES: Record<CjkKind, string[]> = {
+  sc: [
+    '/fonts/cjk/NotoSansSC.ttf',
+    'https://cdn.jsdelivr.net/gh/notofonts/noto-cjk@main/Sans/SubsetOTF/SC/NotoSansSC-Regular.otf',
+    'https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/notosanssc/NotoSansSC%5Bwght%5D.ttf',
+  ],
+  jp: [
+    '/fonts/cjk/NotoSansJP.ttf',
+    'https://cdn.jsdelivr.net/gh/notofonts/noto-cjk@main/Sans/SubsetOTF/JP/NotoSansJP-Regular.otf',
+    'https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/notosansjp/NotoSansJP%5Bwght%5D.ttf',
+  ],
+  kr: [
+    '/fonts/cjk/NotoSansKR.ttf',
+    'https://cdn.jsdelivr.net/gh/notofonts/noto-cjk@main/Sans/SubsetOTF/KR/NotoSansKR-Regular.otf',
+    'https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/notosanskr/NotoSansKR%5Bwght%5D.ttf',
+  ],
+};
+const CJK_LABEL: Record<CjkKind, string> = { sc: 'chino', jp: 'japonés', kr: 'coreano' };
+async function cjkBytes(kind: CjkKind): Promise<Uint8Array | null> {
+  const key = 'cjkfont:' + kind;
+  try {
+    const cached = await getAsset(key);
+    if (cached && cached.size > 120000) return new Uint8Array(await cached.arrayBuffer());
+  } catch {}
+  for (const url of CJK_SOURCES[kind]) {
+    try {
+      const res = await fetch(url);
+      if (!res.ok) continue;
+      const buf = new Uint8Array(await res.arrayBuffer());
+      if (buf.length < 120000) continue;
+      try { await putAsset(key, new Blob([buf], { type: 'font/ttf' })); } catch {}
+      return buf;
+    } catch {}
+  }
+  return null;
+}
+async function loadCjkFontsForExport(
+  ff: any,
+  texts: TextOverlay[],
+  loaded: Set<string>,
+  onWarn: (kind: CjkKind) => void
+): Promise<void> {
+  const kinds = new Set<CjkKind>();
+  for (const t of texts) { const k = cjkKindOf(t.text); if (k) kinds.add(k); }
+  for (const k of kinds) {
+    const fname = CJK_FS_NAME[k];
+    if (loaded.has(fname)) continue;
+    const bytes = await cjkBytes(k);
+    if (!bytes) { onWarn(k); continue; }
+    try { await ff.writeFile(fname, bytes); loaded.add(fname); } catch { onWarn(k); }
+  }
+}
+function cjkFontFileFor(text: string, loaded: Set<string>): string | null {
+  const k = cjkKindOf(text);
+  if (!k) return null;
+  const f = CJK_FS_NAME[k];
+  return loaded.has(f) ? f : null;
+}
+
 function buildTextChainFF(
+  txt: TextOverlay,
+  inLabel: string,
+  outPrefix: string,
+  S: number,
+  E: number,
+  fontFile: string,
+  refW: number,
+  refH: number,
+  timeOffset = 0
+): { chain: string; outLabel: string } {
+  const probe = animExprFF(txt, S, E, refW, refH);
+  if (!probe.f) return buildTextChainFFCore(txt, inLabel, outPrefix, S, E, fontFile, refW, refH, timeOffset);
+  const mc2 = typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null;
+  const fam2 = FONT_STACKS[txt.font] || 'Arial';
+  const measure2 = (s: string, px: number) => {
+    if (!mc2) return s.length * px * 0.56;
+    mc2.font = `${txt.bold ? 700 : 400} ${px}px ${fam2}`;
+    return mc2.measureText(s).width;
+  };
+  const mode2: SubtitleStyle = txt.subStyle || 'static';
+  const words2 = mode2 === 'static' ? [] : getEffectiveWords(txt);
+  let textW = txt.size * 2;
+  if (mode2 === 'single-word' && words2.length) textW = Math.max(...words2.map((w) => measure2(w.word, Math.round(txt.size * 1.28))));
+  else if (mode2 === 'static') textW = measure2(txt.text, txt.size);
+  else if (words2.length) textW = words2.reduce((a, w) => a + measure2(w.word, Math.round(txt.size * 1.12)), 0) + txt.size * 0.28 * (words2.length - 1);
+  const pad2 = Math.ceil(txt.size * 1.2) + Math.abs(Math.round(txt.shadowX ?? 4)) + Math.abs(Math.round(txt.shadowY ?? 4)) + 12;
+  const lw = Math.max(8, Math.ceil(textW + pad2 * 2));
+  const lh = Math.max(8, Math.ceil(txt.size * 2.2 + pad2 * 2));
+  const srcLbl = `${outPrefix}_lsrc`;
+  const scLbl = `${outPrefix}_lsc`;
+  const outLbl = `${outPrefix}_out`;
+  const head = `color=c=black@0:s=${lw}x${lh}:r=30:d=${(E - S + 0.5).toFixed(6)},format=rgba,setpts=PTS-STARTPTS+${S.toFixed(6)}/TB[${srcLbl}];`;
+  const shifted: TextOverlay = { ...txt, x: lw / 2, y: lh / 2 };
+  const core = buildTextChainFFCore(shifted, srcLbl, `${outPrefix}_li`, S, E, fontFile, refW, refH, timeOffset);
+  // La traslación vive dentro de la capa y por lo tanto queda multiplicada por
+  // el factor de escala. El overlay la compensa con dx*(1-f) para que el
+  // desplazamiento final sea idéntico al del preview.
+  const dxF = probe.dx;
+  let dyF = probe.dy;
+  const eDur = Math.max(0.18, txt.subtitleEffectDur ?? 0.8);
+  const eP = `clip((t-${S.toFixed(6)})/${eDur.toFixed(6)},0,1)`;
+  if (txt.subtitleEffect === 'bounce') dyF = `${dyF}+(-abs(sin(${eP}*9.424778))*${(refH * 0.018).toFixed(2)}*(1-${eP}))`;
+  if (txt.subtitleEffect === 'float') dyF = `${dyF}+(sin((t-${S.toFixed(6)})*4.2)*${(refH * 0.006).toFixed(2)})`;
+  if (txt.subtitleEffect === 'rise') dyF = `${dyF}+((1-(${eP}*${eP}*(3-2*${eP})))*${(refH * 0.035).toFixed(2)})`;
+  const tail =
+    `[${core.outLabel}]scale=w='max(2,trunc(iw*(${probe.f})))':h='max(2,trunc(ih*(${probe.f})))':eval=frame[${scLbl}];` +
+    `[${inLabel}][${scLbl}]overlay=x='${txt.x}-overlay_w/2+(${dxF})*(1-(${probe.f}))':y='${txt.y}-overlay_h/2+(${dyF})*(1-(${probe.f}))':eof_action=pass:format=auto:enable='between(t,${S.toFixed(6)},${E.toFixed(6)})'[${outLbl}];`;
+  return { chain: head + core.chain + tail, outLabel: outLbl };
+}
+function buildTextChainFFCore(
   txt: TextOverlay,
   inLabel: string,
   outPrefix: string,
@@ -1494,6 +1692,14 @@ type TimelinePanDrag = { pointerId: number; startX: number; startY: number; scro
 type Toast = { id: number; msg: string; kind: 'info' | 'warn' };
 type StageRect = { left: number; top: number; width: number; height: number };
 
+// El decodificador VP9 nativo de FFmpeg descarta el canal alpha de WebM
+// (entrega yuv420p). libvpx-vp9 sí lo entrega como yuva420p. Sin pedirlo
+// explícitamente, una capa con transparencia sale con el fondo pegado.
+async function hasLibvpxVp9Decoder(ff: any, logs: string[]): Promise<boolean> {
+  const mark = logs.length;
+  try { await ff.exec(['-hide_banner', '-decoders']); } catch { return false; }
+  return /libvpx-vp9/.test(logs.slice(mark).join('\n'));
+}
 function loadFFmpegLib(): Promise<any> {
   return new Promise((resolve, reject) => {
     const w = window as any;
@@ -1850,9 +2056,10 @@ function AudioElement({ track, onReady, onCleanup }: { track: AudioTrack; onRead
   }, [track.id, onReady, onCleanup]);
   useEffect(() => {
     const el = ref.current;
-    if (el && el.src !== track.url) { el.src = track.url; el.load(); }
+    if (el && track.url && el.src !== track.url) { el.src = track.url; el.load(); }
+if (el && !track.url && el.getAttribute('src')) { el.removeAttribute('src'); el.load(); }
   }, [track.url]);
-  return <audio ref={ref} src={track.url} preload="auto" className="hidden" />;
+  return <audio ref={ref} src={track.url || undefined} preload="auto" className="hidden" />;
 }
 
 function SubtitleModal({ clipDuration, isPlus, isMobile, onCancel, onConfirm }: {
@@ -2012,6 +2219,9 @@ const exportNameRef = useRef<HTMLInputElement>(null);
   const [previewTransitions, setPreviewTransitions] = useState(false);
   const [propsOpen, setPropsOpen] = useState(false);
 const [importOpen, setImportOpen] = useState(false);
+const [cpediaMissing, setCpediaMissing] = useState<CpediaAsset[] | null>(null);
+const [cpediaResolvedIds, setCpediaResolvedIds] = useState<string[]>([]);
+const cpediaPendingRef = useRef<CpediaDoc | null>(null);
 const [importStep, setImportStep] = useState<string | null>(null);
 const [importProgress, setImportProgress] = useState<{ file: string; step: string; idx: number; total: number } | null>(null);
 const [subtitleFor, setSubtitleFor] = useState<string | null>(null);
@@ -2029,11 +2239,24 @@ const [propsTab, setPropsTab] = useState('inspector');
 const [commentStudioOpen, setCommentStudioOpen] = useState(false);
 const [mediaLibOpen, setMediaLibOpen] = useState(false);
 const [openingStudioOpen, setOpeningStudioOpen] = useState(false);
+const [titleStudioOpen, setTitleStudioOpen] = useState(false);
 const [asrModelPick, setAsrModelPick] = useState<AsrModelId>(() => { const pref = readAsrPref(); const wanted = pref?.model ?? (IS_MOBILE ? 'tiny' : 'base'); return (ASR_MODELS.some((m) => m.id === wanted) ? wanted : 'base') as AsrModelId; });
 const [asrLangPick, setAsrLangPick] = useState<AsrLanguage>(() => (readAsrPref()?.lang ?? 'es') as AsrLanguage);
 const [asrRemember, setAsrRemember] = useState(true);
 const fmtAsrEst = (s: number) => (s >= 900 ? '—' : s >= 90 ? '≈ ' + Math.round(s / 60) + ' min' : '≈ ' + Math.max(1, Math.round(s)) + ' s');
+const PJ = studioProjectDict(locale);
   useEffect(() => { setProxiesOn(proxiesEnabled); }, []);
+// IndexedDB es almacenamiento "best-effort": con el disco lleno, el navegador
+// puede evacuarlo sin aviso. Pedir persistencia no es un backup (no protege
+// de borrados manuales ni de mudar el proyecto de máquina: para eso está el
+// embebido del .cpedia), pero elimina la evaporación silenciosa.
+useEffect(() => {
+  try {
+    if (typeof navigator !== 'undefined' && navigator.storage && typeof navigator.storage.persist === 'function') {
+      navigator.storage.persist().then((ok) => { if (ok) console.info('[Clipedia] almacenamiento persistente concedido'); }).catch(() => {});
+    }
+  } catch (e) {}
+}, []);
 // ===== PREVIEW FULLSCREEN: sincronizar estado con la API del navegador =====
 useEffect(() => {
 const onFsChange = () => { if (document.fullscreenElement !== previewBoxRef.current) setFsMode((m) => (m === 'native' ? 'none' : m)); };
@@ -2065,6 +2288,8 @@ return () => { window.removeEventListener('resize', compute); window.removeEvent
   const imageInputRef = useRef<HTMLInputElement>(null);
   const audioInputRef = useRef<HTMLInputElement>(null);
   const voInputRef = useRef<HTMLInputElement>(null);
+const cpediaInputRef = useRef<HTMLInputElement>(null);
+const relinkInputRef = useRef<HTMLInputElement>(null);
   const rafRef = useRef(0);
   const lastTsRef = useRef(0);
   const playheadRef = useRef(0);
@@ -3320,8 +3545,9 @@ const sameSrc = v.dataset.clipSrc === src && !!v.getAttribute('src');
 v.dataset.clipId = clip.id;
 v.dataset.clipSrc = src;
 if (!sameSrc) {
-v.src = src;
-if (playingRef.current) v.play().catch(() => {});
+if (src) v.src = src;
+else { v.removeAttribute('src'); v.load(); }
+if (playingRef.current && src) v.play().catch(() => {});
 }
 v.playbackRate = clip.speed;
 v.muted = clip.muted;
@@ -3533,8 +3759,8 @@ blankVideoIfPastEnd(clamped);
   // reinician el pulso de una flecha que esté mantenida.
   const transportBlockedRef = useRef(false);
   transportBlockedRef.current = Boolean(
-    showExportModal || subtitleFor || subtitleStudioOpen || silenceFor ||
-    mediaLibOpen || commentStudioOpen || openingStudioOpen || transitionPicker !== null ||
+    showExportModal || subtitleFor || subtitleStudioOpen || silenceFor || cpediaMissing ||
+    mediaLibOpen || commentStudioOpen || openingStudioOpen || titleStudioOpen || transitionPicker !== null ||
     confirmDialog || ctxMenu || openLaneMenuId
   );
   const frameHoldRef = useRef<{ dir: -1 | 0 | 1; delay: number | null; pulse: number | null }>({ dir: 0, delay: null, pulse: null });
@@ -4047,7 +4273,194 @@ function executeDeleteTimelineLane(lane: TimelineLane, target: TimelineLane, del
   }
   function selectAndSeek(id: string) { selectOnly(id, 'clip'); }
 
-  function executeNewProject() {
+  // ===== ARCHIVO DE PROYECTO PORTABLE .cpedia =====
+// Guarda la arquitectura completa (timeline, edits, pistas, carriles, settings)
+// y un manifiesto de medios SIN copiar los blobs. Al abrir, cada medio se
+// resuelve: caché del navegador → re-vínculo por nombre+peso → modo sin archivo.
+// ===== .CPEDIA: MEDIOS GENERADOS EMBEBIDOS =====
+// Los exports de Title/Opening Studio, stickers, SFX y comentarios nacen
+// dentro del navegador: su única copia durable es IndexedDB. Un .cpedia
+// abierto en otra máquina no tendría qué re-vincular para ellos, así que
+// viajan embebidos en base64 con techo por pieza y por archivo: el resto
+// (filmaciones, música propia) sigue siendo referencia liviana.
+const CPEDIA_EMBED_MAX_BYTES = 15 * 1024 * 1024;
+const CPEDIA_EMBED_TOTAL_BYTES = 40 * 1024 * 1024;
+function blobToDataUrl(b: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onload = () => resolve(String(fr.result));
+    fr.onerror = () => reject(fr.error || new Error('no se pudo leer el blob'));
+    fr.readAsDataURL(b);
+  });
+}
+async function saveCpediaFile() {
+  if (exporting) return;
+  const ids = new Map<string, CpediaAsset['kind']>();
+  // Orden y guarda: un assetId compartido (clip ↔ capa ↔ pista de audio
+  // vinculada/liberada) se registra UNA sola vez, con el nombre del archivo
+  // que realmente existe en disco. Antes el loop de audio pisaba al del clip
+  // y el modal pedía "Audio de X.mp4", un archivo que nadie tiene.
+  clips.forEach((c) => { if (c.assetId) ids.set(c.assetId, 'video'); });
+  videoOverlays.forEach((v) => { if (v.assetId && !ids.has(v.assetId)) ids.set(v.assetId, 'layer'); });
+  imageOverlays.forEach((i) => { if (i.assetId && !ids.has(i.assetId)) ids.set(i.assetId, 'image'); });
+  audioTracks.forEach((a) => { if (a.assetId && !ids.has(a.assetId)) ids.set(a.assetId, 'audio'); });
+  const assets: CpediaAsset[] = [];
+  let embedBudget = CPEDIA_EMBED_TOTAL_BYTES;
+  for (const [id, kind] of ids) {
+    const nm = kind === 'video' ? clips.find((c) => c.assetId === id)?.name
+      : kind === 'image' ? imageOverlays.find((x) => x.assetId === id)?.name
+      : kind === 'audio' ? audioTracks.find((x) => x.assetId === id)?.name
+      : videoOverlays.find((x) => x.assetId === id)?.name;
+    const du = kind === 'video' ? (clips.find((c) => c.assetId === id)?.duration ?? null)
+      : kind === 'audio' ? (audioTracks.find((x) => x.assetId === id)?.duration ?? null) : null;
+    let size: number | null = null;
+    let embed: string | undefined;
+    const gn = kind === 'video' ? clips.find((c) => c.assetId === id)?.gen
+      : kind === 'image' ? imageOverlays.find((x) => x.assetId === id)?.gen
+      : kind === 'audio' ? audioTracks.find((x) => x.assetId === id)?.gen
+      : videoOverlays.find((x) => x.assetId === id)?.gen;
+    try {
+      const b = await getAsset(id);
+      size = b ? b.size : null;
+      if (gn && b && b.size <= CPEDIA_EMBED_MAX_BYTES && embedBudget >= b.size) {
+        embed = await blobToDataUrl(b);
+        embedBudget -= b.size;
+      }
+    } catch (e) {}
+    assets.push({ id, kind, name: nm || 'medio', size, duration: du, generated: !!gn, embed });
+  }
+  const base = exportSettings.filename || 'clipedia_proyecto';
+  const doc = buildCpediaDoc({
+    name: base,
+    settings: exportSettings,
+    lanes: { timelineLanes, activeLaneIds, mainLaneVolume },
+    project: { clips, imageOverlays, textOverlays, audioTracks, videoOverlays },
+    assets,
+  });
+  downloadCpedia(base + '.cpedia', serializeCpedia(doc));
+  showToast(PJ.toastSaved.replace('{n}', String(assets.length)), 'info', 6000);
+}
+async function onCpediaFilePicked(e: React.ChangeEvent<HTMLInputElement>) {
+  const f = e.target.files?.[0];
+  e.target.value = '';
+  if (!f) return;
+  const text = await f.text();
+  const res = parseCpedia(text);
+  if (!res.ok) { showToast('⚠️ ' + res.error, 'warn', 7000); return; }
+  const doc = res.doc;
+  // Primero se restauran los medios que vienen embebidos (títulos, openings,
+  // stickers…): se escriben en IndexedDB bajo su assetId original, y recién
+  // después se mira qué quedó faltando.
+  for (const a of doc.assets) {
+    if (!a.embed) continue;
+    try {
+      const ya = await getAsset(a.id).catch(() => null);
+      if (ya) continue;
+      const r2 = await fetch(a.embed);
+      const bl = await r2.blob();
+      await putAsset(a.id, bl);
+    } catch (e) { console.warn('[cpedia] no se pudo restaurar el medio embebido', a.name, e); }
+  }
+  const missing: CpediaAsset[] = [];
+  for (const a of doc.assets) {
+    const b = await getAsset(a.id).catch(() => null);
+    if (!b) missing.push(a);
+  }
+  cpediaPendingRef.current = doc;
+  if (!missing.length) { await applyCpediaDoc(doc, []); return; }
+  setCpediaResolvedIds([]);
+  setCpediaMissing(missing);
+  showToast(PJ.toastRead.replace('{n}', String(missing.length)), 'info', 5000);
+}
+async function relinkFiles(files: FileList | File[]) {
+  const miss = cpediaMissing || [];
+  const resolved: string[] = [];
+  let warned = 0;
+  for (const f of Array.from(files)) {
+    const entry = miss.find((a) => !resolved.includes(a.id) && fileMatchesAsset(f, a));
+    if (!entry) continue;
+    if (fileMatchesAsset(f, entry) === 'name') warned++;
+    await putAsset(entry.id, f);
+    resolved.push(entry.id);
+  }
+  if (resolved.length) setCpediaResolvedIds((prev) => Array.from(new Set(prev.concat(resolved))));
+  showToast(resolved.length ? PJ.toastRelinked.replace('{n}', String(resolved.length)) + (warned ? ' · ' + warned + ' ' + PJ.toastRelinkWarn : '') : PJ.toastNoMatch, resolved.length ? 'info' : 'warn', 5000);
+}
+async function finishCpediaLoad() {
+  const doc = cpediaPendingRef.current;
+  if (!doc) return;
+  const still = (cpediaMissing || []).filter((a) => !cpediaResolvedIds.includes(a.id)).map((a) => a.id);
+  setCpediaMissing(null);
+  cpediaPendingRef.current = null;
+  await applyCpediaDoc(doc, still);
+}
+async function applyCpediaDoc(doc: CpediaDoc, offlineIds: string[]) {
+  const off = new Set(offlineIds);
+  const rc: Clip[] = []; const ri: ImageOverlay[] = []; const ra: AudioTrack[] = []; const rv: VideoOverlay[] = [];
+  let linked = 0;
+  for (const raw of doc.project.clips) {
+    const c = raw as Clip;
+    const blob = c.assetId && !off.has(c.assetId) ? await getAsset(c.assetId).catch(() => null) : null;
+    if (blob) {
+      c.url = URL.createObjectURL(blob);
+      clipBlobMap.set(c.id, blob);
+      if (c.bytes == null) c.bytes = blob.size;
+      if (proxiesEnabled && c.assetId && !proxyUrlMap.has(c.assetId)) {
+        const pb = await getAsset('proxy:v2:' + c.assetId);
+        if (pb) proxyUrlMap.set(c.assetId, URL.createObjectURL(pb));
+        else enqueueProxy(c.assetId, c.url);
+      }
+      linked++;
+    } else c.url = '';
+    rc.push(c);
+  }
+  for (const raw of doc.project.imageOverlays) {
+    const img = raw as ImageOverlay;
+    const blob = img.assetId && !off.has(img.assetId) ? await getAsset(img.assetId).catch(() => null) : null;
+    if (blob) { img.url = URL.createObjectURL(blob); linked++; } else img.url = OFFLINE_IMAGE;
+    ri.push(img);
+  }
+  for (const raw of doc.project.audioTracks) {
+    const a = raw as AudioTrack;
+    const blob = a.assetId && !off.has(a.assetId) ? await getAsset(a.assetId).catch(() => null) : null;
+    if (blob) {
+      a.url = URL.createObjectURL(blob); linked++;
+      const dec = await decodeAudioBlob(blob);
+      if (dec) audioDataMap.set(a.id, { channelData: dec.channelData, sampleRate: dec.sampleRate });
+    } else a.url = '';
+    ra.push(a);
+  }
+  for (const raw of doc.project.videoOverlays) {
+    const v = raw as VideoOverlay;
+    const blob = v.assetId && !off.has(v.assetId) ? await getAsset(v.assetId).catch(() => null) : null;
+    if (blob) { v.url = URL.createObjectURL(blob); linked++; } else v.url = '';
+    rv.push(v);
+  }
+  const rt = doc.project.textOverlays as TextOverlay[];
+  rt.forEach((t) => { if (t.kind === undefined && (t as any).outline === true) t.kind = 'subtitulo'; });
+  const laneArr = (doc.lanes && doc.lanes.timelineLanes) as TimelineLane[] | undefined;
+  const ai = (doc.lanes && doc.lanes.activeLaneIds) || {};
+  const pick = (kind: TimelineLaneKind, fallback: string) => {
+    const want = (ai as any)[kind];
+    if (want && laneArr && laneArr.some((l) => l.id === want)) return want;
+    const found = laneArr && laneArr.find((l) => l.kind === kind);
+    return found ? found.id : fallback;
+  };
+  const st = doc.settings as Partial<ExportSettings> | undefined;
+  if (st && st.ratio && RATIO_PRESETS[st.ratio as AspectRatio]) prevRatioRef.current = st.ratio as AspectRatio;
+  setClips(rc); setImageOverlays(ri); setTextOverlays(rt); setAudioTracks(ra); setVideoOverlays(rv);
+  if (laneArr && laneArr.length) setTimelineLanes(laneArr);
+  setActiveLaneIds({ audio: pick('audio', 'audio-1'), image: pick('image', 'image-1'), video: pick('video', 'video-1'), text: pick('text', 'text-1'), subtitle: pick('subtitle', 'subtitle-1') });
+  setFocusedLaneId('main');
+  if (doc.lanes && typeof doc.lanes.mainLaneVolume === 'number') setMainLaneVolume(doc.lanes.mainLaneVolume);
+  if (st) setExportSettings((prev) => Object.assign({}, prev, st));
+  setSelectedEventIds([]); setSelectedId(null); setSelectedImageId(null); setSelectedTextId(null); setSelectedAudioId(null); setSelectedVoId(null);
+  playheadRef.current = 0; setPlayhead(0); setPlaying(false);
+  setWaveformRevision((v) => v + 1);
+  const offCount = off.size;
+  showToast(PJ.toastLoaded.replace('{n}', String(rc.length + ri.length + ra.length + rv.length + rt.length)).replace('{m}', String(linked)) + (offCount ? PJ.toastOffline.replace('{k}', String(offCount)) : ''), offCount ? 'warn' : 'info', 8000);
+}
+function executeNewProject() {
     applyingRef.current = true;
     setClips([]); setImageOverlays([]); setTextOverlays([]); setAudioTracks([]); setVideoOverlays([]); setTimelineLanes(DEFAULT_TIMELINE_LANES); setActiveLaneIds({ audio: 'audio-1', image: 'image-1', video: 'video-1', text: 'text-1', subtitle: 'subtitle-1' }); setSelectedEventIds([]);
     setSelectedId(null); setSelectedImageId(null); setSelectedTextId(null); setSelectedAudioId(null); setSelectedVoId(null);
@@ -5490,7 +5903,7 @@ if (dec) audioDataMap.set(id, { channelData: dec.channelData, sampleRate: dec.sa
 const dur = dec?.duration || r.duration;
 const sibs = getSiblingsIntervals('audio', activeLaneIds.audio, new Set());
 const { start: s0 } = resolveMagneticSlot(playheadRef.current, dur, sibs, [playheadRef.current], 0.05);
-const t: AudioTrack = { id, assetId, name: r.name, url, duration: dur, offset: 0, start: s0, volume: clamp(r.volume, 0, 1), fadeIn: r.fadeIn, fadeOut: r.fadeOut, muted: false, peaks: dec ? getPeaksForSegment(id, 0, dur) : [], released: true, laneId: activeLaneIds.audio };
+const t: AudioTrack = { id, assetId, name: r.name, gen: 'sfx', url, duration: dur, offset: 0, start: s0, volume: clamp(r.volume, 0, 1), fadeIn: r.fadeIn, fadeOut: r.fadeOut, muted: false, peaks: dec ? getPeaksForSegment(id, 0, dur) : [], released: true, laneId: activeLaneIds.audio };
 setAudioTracks((prev) => [...prev, t]);
 selectOnly(id, 'audio');
 setMediaLibOpen(false);
@@ -5502,7 +5915,7 @@ try { await putAsset(assetId, r.blob); } catch (e) { console.error('[MediaLib] a
 const url = URL.createObjectURL(r.blob);
 const sibs = getSiblingsIntervals('image', activeLaneIds.image, new Set());
 const { start: s0 } = resolveMagneticSlot(playheadRef.current, r.duration, sibs, [playheadRef.current], 0.05);
-const ov: ImageOverlay = { id: uid(), assetId, name: r.name, url, start: s0, end: s0 + r.duration, x: REF_WIDTH * r.x, y: REF_HEIGHT * r.y, size: r.size, rotate: 0, fadeIn: r.fadeIn, fadeOut: r.fadeOut, laneId: activeLaneIds.image, sticker: { frames: r.frames, fps: r.fps, fw: r.fw, fh: r.fh, loop: r.loop } };
+const ov: ImageOverlay = { id: uid(), assetId, name: r.name, gen: 'sticker', url, start: s0, end: s0 + r.duration, x: REF_WIDTH * r.x, y: REF_HEIGHT * r.y, size: r.size, rotate: 0, fadeIn: r.fadeIn, fadeOut: r.fadeOut, laneId: activeLaneIds.image, sticker: { frames: r.frames, fps: r.fps, fw: r.fw, fh: r.fh, loop: r.loop } };
 setImageOverlays((prev) => [...prev, ov]);
 selectOnly(ov.id, 'image');
 setMediaLibOpen(false);
@@ -5514,7 +5927,7 @@ try { await putAsset(assetId, blob); } catch (e) { console.error('[CommentStudio
 const url = URL.createObjectURL(blob);
 const sibs = getSiblingsIntervals('image', activeLaneIds.image, new Set());
 const { start: s0 } = resolveMagneticSlot(playheadRef.current, 5, sibs, [playheadRef.current], 0);
-const ov: ImageOverlay = { id: uid(), assetId, name: 'Comentario', url, start: s0, end: s0 + 5, x: REF_WIDTH * 0.5, y: REF_HEIGHT * 0.5, size: 46, rotate: 0, fadeIn: 0, fadeOut: 0, laneId: activeLaneIds.image };
+const ov: ImageOverlay = { id: uid(), assetId, name: 'Comentario', gen: 'comment', url, start: s0, end: s0 + 5, x: REF_WIDTH * 0.5, y: REF_HEIGHT * 0.5, size: 46, rotate: 0, fadeIn: 0, fadeOut: 0, laneId: activeLaneIds.image };
 setImageOverlays((prev) => [...prev, ov]);
 setSelectedImageId(ov.id);
 setCommentStudioOpen(false);
@@ -5529,7 +5942,7 @@ async function addOpeningResult(blob: Blob, fallbackDuration: number, width: num
   const sibs = getSiblingsIntervals('video', activeLaneIds.video, new Set());
   const { start } = resolveMagneticSlot(playheadRef.current, dur, sibs, [playheadRef.current], 0.05);
   const vo: VideoOverlay = {
-    id: uid(), assetId, name: 'Opening Studio.webm', url, start, end: start + dur, offset: 0,
+    id: uid(), assetId, name: 'Opening Studio.webm', gen: 'opening', url, start, end: start + dur, offset: 0,
     x: REF_WIDTH * 0.5, y: REF_HEIGHT * 0.5, size: 100, rotate: 0,
     fadeIn: 0, fadeOut: 0, muted: true, shape: 'none', hasAudio: false,
     srcW: meta.width || width, srcH: meta.height || height, laneId: activeLaneIds.video,
@@ -5538,6 +5951,25 @@ async function addOpeningResult(blob: Blob, fallbackDuration: number, width: num
   setSelectedVoId(vo.id);
   setOpeningStudioOpen(false);
   showToast('Opening agregado como capa de video en la timeline', 'info', 5000);
+}
+async function addTitleStudioResult(blob: Blob, fallbackDuration: number, width: number, height: number) {
+  const assetId = uid();
+  try { await putAsset(assetId, blob); } catch (err) { console.error('[TitleStudio] No se pudo guardar el asset:', err); }
+  const url = URL.createObjectURL(blob);
+  const meta = await probeVideoMeta(url);
+  const dur = Math.max(0.5, meta.duration || fallbackDuration);
+  const sibs = getSiblingsIntervals('video', activeLaneIds.video, new Set());
+  const { start } = resolveMagneticSlot(playheadRef.current, dur, sibs, [playheadRef.current], 0.05);
+  const vo: VideoOverlay = {
+    id: uid(), assetId, name: 'Title Studio.webm', gen: 'title', url, start, end: start + dur, offset: 0,
+    x: REF_WIDTH * 0.5, y: REF_HEIGHT * 0.5, size: 100, rotate: 0,
+    fadeIn: 0, fadeOut: 0, muted: true, shape: 'none', hasAudio: false,
+    srcW: meta.width || width, srcH: meta.height || height, laneId: activeLaneIds.video,
+  };
+  setVideoOverlays((prev) => [...prev, vo]);
+  setSelectedVoId(vo.id);
+  setTitleStudioOpen(false);
+  showToast('Título cinematográfico agregado a la timeline', 'info', 5000);
 }
 async function generateSubtitles(clip: Clip, model: (typeof ASR_MODELS)[number], lang: AsrLanguage, remember: boolean) {
 setSubtitleFor(null);
@@ -5747,6 +6179,7 @@ ctx.fillStyle = '#000000';
 ctx.fillRect(0, 0, W, H);
 const opened: HTMLVideoElement[] = [];
 const grabFrame = async (url: string, t: number): Promise<HTMLVideoElement | null> => {
+if (!url) return null;
 const v = document.createElement('video');
 opened.push(v);
 v.muted = true; v.playsInline = true; v.preload = 'auto';
@@ -5865,6 +6298,7 @@ const p = clamp(liw / Math.max(0.1, txt.subtitleEffect === 'typewriter' ? (txt.s
 label = txt.text.slice(0, Math.max(1, Math.ceil(p * txt.text.length)));
 }
 const fontPx = Math.max(4, fs * k);
+await ensureStudioFontLoaded(txt.font, txt.bold, label);
 ctx.save();
 ctx.globalAlpha = fadeAlpha(txt) * ((an as any).alphaMul ?? 1) * subFx.alpha;
 ctx.translate(txt.x * k + an.dx * k, txt.y * k + (an.dy + subFx.dy) * k);
@@ -6027,6 +6461,8 @@ exportFFRef.current = ff;
 const coreURL = await toBlobURL('/ffmpeg-core.js', 'text/javascript');
 const wasmURL = await toBlobURL('/ffmpeg-core.wasm', 'application/wasm');
 await ff.load({ coreURL, wasmURL });
+const vp9Alpha = await hasLibvpxVp9Decoder(ff, ffLogs);
+const vp9Hint: string[] = vp9Alpha ? ['-c:v', 'libvpx-vp9'] : [];
 const FPS = 30; const CHUNK_TARGET = 60; const LOOKAHEAD = 0.25;
 const targetW = Math.max(2, Math.round((REF_WIDTH * resInfo.factor) / 2) * 2);
 const targetH = Math.max(2, Math.round((REF_HEIGHT * resInfo.factor) / 2) * 2);
@@ -6062,8 +6498,13 @@ const fontRes = await fetch(p);
 if (!fontRes.ok) throw new Error(`HTTP ${fontRes.status}`);
 await ff.writeFile(fname, new Uint8Array(await fontRes.arrayBuffer()));
 loadedFontFiles.add(fname);
-} catch (e) { console.error(`[ExportChunked] No se pudo cargar la fuente ${p}.`, e); }
+} catch (e) { throw new Error(`No se pudo preparar la fuente ${p} para la exportación: ${e instanceof Error ? e.message : String(e)}`); }
 }
+// Fuentes CJK: sin esto, han/kana/hangul se exportan como cuadraditos.
+await loadCjkFontsForExport(ff, textOverlays, loadedFontFiles, (k) => {
+  showToast('⚠️ No se pudo obtener la fuente de ' + CJK_LABEL[k] + ': los subtítulos en ' + CJK_LABEL[k] + ' saldrán incompletos. Colocá NotoSans' + (k === 'sc' ? 'SC' : k === 'jp' ? 'JP' : 'KR') + '.ttf en public/fonts/cjk/ para resolverlo sin conexión.', 'warn', 12000);
+});
+
 for (let i = 0; i < imageOverlays.length; i++) {
 const ires = await fetch(imageOverlays[i].url);
 await ff.writeFile(`img${i}.png`, new Uint8Array(await ires.arrayBuffer()));
@@ -6239,7 +6680,7 @@ if (isLaneMuted(vo.laneId)) continue;
 const oS = Math.max(vo.start, cs); const oE = Math.min(vo.end, ce);
 if (oE <= oS) continue;
 const idx = nextInput++;
-inputArgs.push('-i', `vo${ov.idx}.webm`);
+inputArgs.push(...vp9Hint, '-i', `vo${ov.idx}.webm`);
 const localStart = oS - cs; const overlapDur = oE - oS;
 const durVO = vo.end - vo.start;
 const shift = oS - vo.start;
@@ -6270,7 +6711,7 @@ fc += `[vo${ov.idx}_rgb][vo${ov.idx}_mkg]alphamerge,${vrot}${fades}setpts=PTS+${
 } else {
 fc += `[${idx}:v]trim=${fA.toFixed(6)}:${fB.toFixed(6)},setpts=PTS-STARTPTS,fps=${FPS},scale=${voWidth}:${voHeight},format=rgba,${cKeyC}${vrot}${fades}setpts=PTS+${localStart.toFixed(6)}/TB${zoomPartV}[vo${ov.idx}_f];`;
 }
-fc += `[${currentVideoLabel}][vo${ov.idx}_f]overlay=x='${vo.x}-overlay_w/2+(${anV.dx})':y='${vo.y}-overlay_h/2+(${anV.dy})':eof_action=pass:enable='between(t,${localStart.toFixed(6)},${(localStart + overlapDur).toFixed(6)})'[vo${ov.idx}_out];`;
+fc += `[${currentVideoLabel}][vo${ov.idx}_f]overlay=x='${vo.x}-overlay_w/2+(${anV.dx})':y='${vo.y}-overlay_h/2+(${anV.dy})':eof_action=pass:format=auto:enable='between(t,${localStart.toFixed(6)},${(localStart + overlapDur).toFixed(6)})'[vo${ov.idx}_out];`;
 currentVideoLabel = `vo${ov.idx}_out`;
 } else {
 const txt = textOverlays[ov.idx];
@@ -6285,6 +6726,7 @@ const familyRegular = variant.regular.split('/').pop() as string;
 if (loadedFontFiles.has(familyRegular)) fontFile = familyRegular;
 else { const anyFont = Array.from(loadedFontFiles)[0]; if (!anyFont) continue; fontFile = anyFont; }
 }
+fontFile = cjkFontFileFor(txt.text, loadedFontFiles) || fontFile;
 const built = buildTextChainFF(txt, currentVideoLabel, `txtc${ov.idx}`, S, E, fontFile, REF_WIDTH, REF_HEIGHT, cs);
 fc += built.chain;
 currentVideoLabel = built.outLabel;
@@ -6568,6 +7010,11 @@ exportFFRef.current = ff;
       const coreURL = await toBlobURL('/ffmpeg-core.js', 'text/javascript');
       const wasmURL = await toBlobURL('/ffmpeg-core.wasm', 'application/wasm');
       await ff.load({ coreURL, wasmURL });
+      const vp9Alpha = await hasLibvpxVp9Decoder(ff, ffLogs);
+      const vp9Hint: string[] = vp9Alpha ? ['-c:v', 'libvpx-vp9'] : [];
+      if (!vp9Alpha && videoOverlays.length > 0) {
+        showToast('⚠️ Este motor de FFmpeg no expone libvpx-vp9: el alpha de los WebM puede perderse al exportar.', 'warn', 9000);
+      }
 
       const loadedFontFiles = new Set<string>();
       const fontPaths = new Set<string>();
@@ -6579,8 +7026,13 @@ exportFFRef.current = ff;
           if (!fontRes.ok) throw new Error(`HTTP ${fontRes.status}`);
           await ff.writeFile(fname, new Uint8Array(await fontRes.arrayBuffer()));
           loadedFontFiles.add(fname);
-        } catch (e) { console.error(`[Export] No se pudo cargar la fuente local ${p}.`, e); }
+        } catch (e) { throw new Error(`No se pudo preparar la fuente local ${p} para la exportación: ${e instanceof Error ? e.message : String(e)}`); }
       }
+// Fuentes CJK: sin esto, han/kana/hangul se exportan como cuadraditos.
+await loadCjkFontsForExport(ff, textOverlays, loadedFontFiles, (k) => {
+  showToast('⚠️ No se pudo obtener la fuente de ' + CJK_LABEL[k] + ': los subtítulos en ' + CJK_LABEL[k] + ' saldrán incompletos. Colocá NotoSans' + (k === 'sc' ? 'SC' : k === 'jp' ? 'JP' : 'KR') + '.ttf en public/fonts/cjk/ para resolverlo sin conexión.', 'warn', 12000);
+});
+
       const inputFiles: string[] = [];
       const writeFsFile = async (fname: string, url: string) => {
         const res = await fetch(url);
@@ -6594,7 +7046,7 @@ exportFFRef.current = ff;
       };
       for (let i = 0; i < clips.length; i++) inputFiles.push(await writeFsFile(`v${i}.mp4`, clips[i].url));
       for (let i = 0; i < imageOverlays.length; i++) inputFiles.push(`LOOP:${await writeFsFile(`img${i}.png`, imageOverlays[i].url)}`);
-for (let i = 0; i < videoOverlays.length; i++) inputFiles.push(await writeFsFile(`vo${i}.webm`, videoOverlays[i].url));
+for (let i = 0; i < videoOverlays.length; i++) inputFiles.push(`VP9:${await writeFsFile(`vo${i}.webm`, videoOverlays[i].url)}`);
 
 const voMaskIdx: (number | null)[] = [];
 for (let i = 0; i < videoOverlays.length; i++) {
@@ -6628,9 +7080,10 @@ const maskCount = voMaskIdx.filter((x) => x !== null).length;
       filterComplex = '';
       const inputs: string[] = [];
       inputFiles.forEach((f) => {
-        if (f.startsWith('LOOP:')) inputs.push('-loop', '1', '-i', f.slice(5));
-        else inputs.push('-i', f);
-      });
+     if (f.startsWith('LOOP:')) inputs.push('-loop', '1', '-i', f.slice(5));
+     else if (f.startsWith('VP9:')) inputs.push(...vp9Hint, '-i', f.slice(4));
+     else inputs.push('-i', f);
+   });
 
       // ===== VIDEO: cadena de xfade con transiciones =====
       const videoLabels: string[] = [];
@@ -6737,7 +7190,7 @@ filterComplex += `[vo${i}_rgb][mask${i}g]alphamerge,${vrot}${fades}setpts=PTS+${
 } else {
 filterComplex += `[${voInputIdx}:v]trim=${vo.offset}:${vo.offset + dur},setpts=PTS-STARTPTS,fps=30,scale=${voWidth}:${voHeight},format=rgba,${cKey}${vrot}${fades}setpts=PTS+${vo.start}/TB${zoomPartV}[vo${i}_f];`;
 }
-filterComplex += `[${cur}][vo${i}_f]overlay=x='${vo.x}-overlay_w/2+(${anV.dx})':y='${vo.y}-overlay_h/2+(${anV.dy})':eof_action=pass:enable='between(t,${vo.start},${vo.end})'[vo${i}_out];`;
+filterComplex += `[${cur}][vo${i}_f]overlay=x='${vo.x}-overlay_w/2+(${anV.dx})':y='${vo.y}-overlay_h/2+(${anV.dy})':eof_action=pass:format=auto:enable='between(t,${vo.start},${vo.end})'[vo${i}_out];`;
 return `vo${i}_out`;
 };
 const appendText = (i: number, cur: string): string => {
@@ -6753,6 +7206,7 @@ if (!anyFont) { filterComplex += `[${cur}]null[txt${i}_out];`; return `txt${i}_o
 fontFile = anyFont;
 }
 }
+fontFile = cjkFontFileFor(txt.text, loadedFontFiles) || fontFile;
 const built = buildTextChainFF(txt, cur, `txt${i}`, txt.start, txt.end, fontFile, REF_WIDTH, REF_HEIGHT, 0);
 filterComplex += built.chain;
 return built.outLabel;
@@ -6953,6 +7407,30 @@ return (<div key={txt.id} draggable={false} data-timeline-event="true" data-clip
 </div>);
 };
 
+const relinkUI = cpediaMissing && typeof document !== 'undefined' ? createPortal(
+<div className="fixed inset-0 z-[215] flex items-center justify-center bg-black/70 p-3 backdrop-blur-sm">
+  <div className="flex max-h-[86vh] w-[min(94vw,30rem)] flex-col overflow-hidden rounded-2xl border border-violet-400/40 bg-slate-950/95 shadow-2xl shadow-violet-500/20">
+    <div className="border-b border-slate-800 px-5 py-4">
+      <h2 className="text-sm font-black text-white">{PJ.relinkTitle}</h2>
+      <p className="mt-1 text-[11px] leading-relaxed text-slate-400">{PJ.relinkHint}</p>
+    </div>
+    <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto px-5 py-3">
+      {cpediaMissing.map((a) => { const ok = cpediaResolvedIds.includes(a.id); return (
+        <div key={a.id} className={'flex items-center gap-2 rounded-lg border px-2.5 py-2 text-[11px] ' + (ok ? 'border-green-400/40 bg-green-500/10 text-green-200' : 'border-slate-700/70 bg-slate-900/60 text-slate-300')}>
+          <span className="shrink-0">{ok ? '✅' : a.generated ? '🧬' : a.kind === 'audio' ? '🎵' : a.kind === 'image' ? '🖼️' : '🎬'}</span>
+          <span className="min-w-0 flex-1 truncate font-semibold">{a.name}</span>
+          <span className="shrink-0 font-mono text-[10px] text-slate-500">{a.size != null ? (a.size / 1048576).toFixed(1) + ' MB' : '—'}</span>
+        </div> ); })}
+    </div>
+    <div className="flex flex-wrap gap-2 border-t border-slate-800 px-5 py-4">
+      <button onClick={() => relinkInputRef.current?.click()} className="flex-1 rounded-xl border border-violet-400/50 bg-violet-500/15 px-4 py-2.5 text-xs font-black text-violet-200 transition hover:bg-violet-500/25">{PJ.relinkPick}</button>
+      <button onClick={finishCpediaLoad} className="flex-1 rounded-xl bg-gradient-to-r from-cyan-400 to-violet-500 px-4 py-2.5 text-xs font-black text-black transition hover:scale-[1.02]">{PJ.relinkLoad}</button>
+      <button onClick={() => { setCpediaMissing(null); cpediaPendingRef.current = null; showToast(PJ.toastCancel, 'info'); }} className="rounded-xl border border-slate-700 bg-slate-900 px-4 py-2.5 text-xs font-bold text-slate-300 transition hover:border-slate-500">{PJ.relinkCancel}</button>
+    </div>
+  </div>
+</div>,
+document.body
+) : null;
 const importProgressUI = importProgress && typeof document !== 'undefined' ? createPortal(
 <div className="fixed inset-0 z-[210] flex items-center justify-center bg-black/60 p-3 backdrop-blur-sm">
 <div className="w-[min(92vw,26rem)] rounded-2xl border border-cyan-400/40 bg-slate-950/95 px-5 py-4 shadow-2xl shadow-cyan-500/20">
@@ -7090,6 +7568,9 @@ document.body
 const openingStudioUI = openingStudioOpen && isPlus && typeof document !== 'undefined' ? (
   <OpeningStudio onClose={() => setOpeningStudioOpen(false)} onExport={addOpeningResult} width={REF_WIDTH} height={REF_HEIGHT} />
 ) : null;
+const titleStudioUI = titleStudioOpen && isPlus && typeof document !== 'undefined' ? (
+  <TitleStudio onClose={() => setTitleStudioOpen(false)} onExport={addTitleStudioResult} width={REF_WIDTH} height={REF_HEIGHT} />
+) : null;
 const transitionPickerUI = transitionPicker !== null && clips[transitionPicker] ? createPortal(
   <TransitionPickerModal
     clip={clips[transitionPicker]}
@@ -7212,21 +7693,46 @@ const timelineGutterWidth = TIMELINE_GUTTER_WIDTH;
 `}</style>
       {/* ===== BARRA DE ACCIONES MÓVIL (Nuevo + Exportar) ===== */}
             {/* ===== BARRA DE ACCIONES MÓVIL (Importar + Nuevo + Exportar) ===== */}
-      <div className="flex shrink-0 items-center gap-2 lg:hidden">
-        <button onClick={() => setImportOpen((v) => !v)}
-          className={`flex flex-1 items-center justify-center gap-2 rounded-xl border px-3 py-2 text-sm font-bold transition-colors ${importOpen ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200' : 'border-slate-700 bg-slate-900 text-slate-200'}`}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true"><path d="M12 15V3" /><path d="m7 8 5-5 5 5" /><path d="M5 21h14" /></svg>
-          {t('studio.actions.import')}
-        </button>
-        <button onClick={newProject} disabled={exporting} className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm font-bold text-slate-200 disabled:opacity-40">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" className="h-4 w-4" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-          {t('studio.actions.new')}
-        </button>
-        <button onClick={openExportModal} disabled={projectDuration === 0 || exporting} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-green-500 to-emerald-500 px-3 py-2 text-sm font-black text-black disabled:opacity-40">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true"><path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M5 21h14" /></svg>
-           {exporting ? t('studio.actions.exporting', { n: exportProgress?.percent ?? 0 }) : t('studio.actions.export')}
-         </button>
-      </div>
+      <div className="grid grid-cols-5 gap-1.5 shrink-0 lg:hidden">
+  <button onClick={() => setImportOpen((v) => !v)}
+    className={`flex flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2 text-[10px] font-bold transition-colors ${importOpen ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200' : 'border-slate-700 bg-slate-900 text-slate-200'}`}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true">
+      <path d="M12 15V3" /><path d="m7 8 5-5 5 5" /><path d="M5 21h14" />
+    </svg>
+    <span className="truncate">{t('studio.actions.import')}</span>
+  </button>
+  <button onClick={newProject} disabled={exporting}
+    className="flex flex-col items-center justify-center gap-1 rounded-xl border border-slate-700 bg-slate-900 px-2 py-2 text-[10px] font-bold text-slate-200 disabled:opacity-40">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" className="h-4 w-4" aria-hidden="true">
+      <path d="M12 5v14M5 12h14" />
+    </svg>
+    <span className="truncate">{t('studio.actions.new')}</span>
+  </button>
+  <button onClick={openExportModal} disabled={projectDuration === 0 || exporting}
+    className="flex flex-col items-center justify-center gap-1 rounded-xl bg-gradient-to-r from-green-500 to-emerald-500 px-2 py-2 text-[10px] font-black text-black disabled:opacity-40">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true">
+      <path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M5 21h14" />
+    </svg>
+    <span className="truncate">{exporting ? t('studio.actions.exporting', { n: exportProgress?.percent ?? 0 }) : t('studio.actions.export')}</span>
+  </button>
+  <button onClick={saveCpediaFile} disabled={exporting}
+    className="flex flex-col items-center justify-center gap-1 rounded-xl border border-slate-700 bg-slate-900 px-2 py-2 text-[10px] font-bold text-slate-200 disabled:opacity-40"
+    title={PJ.saveTip}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true">
+      <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+      <path d="M17 21v-8H7v8" /><path d="M7 3v5h8" />
+    </svg>
+    <span className="truncate">{PJ.save}</span>
+  </button>
+  <button onClick={() => cpediaInputRef.current?.click()} disabled={exporting}
+    className="flex flex-col items-center justify-center gap-1 rounded-xl border border-slate-700 bg-slate-900 px-2 py-2 text-[10px] font-bold text-slate-200 disabled:opacity-40"
+    title={PJ.openTip}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true">
+      <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
+    </svg>
+    <span className="truncate">{PJ.open}</span>
+  </button>
+</div>
       {importOpen && (
         <div className="grid shrink-0 grid-cols-5 gap-1.5 lg:hidden">
           <button onClick={() => { setImportOpen(false); fileInputRef.current?.click(); }} className="flex flex-col items-center justify-center gap-1 rounded-xl border border-slate-700 bg-slate-900/60 px-2 py-2.5 text-[10px] font-semibold text-slate-200 hover:border-cyan-400 hover:text-cyan-300"><IconVideo className="h-5 w-6" />{t('studio.rail.video')}</button>
@@ -7237,6 +7743,7 @@ const timelineGutterWidth = TIMELINE_GUTTER_WIDTH;
         </div>
       )}
       {exportModal}
+{relinkUI}
 {importProgressUI}
 {subtitleUI}
 {subtitleStudioUI}
@@ -7245,6 +7752,7 @@ const timelineGutterWidth = TIMELINE_GUTTER_WIDTH;
       {mediaLibUI}
 {commentStudioUI}
 {openingStudioUI}
+{titleStudioUI}
 {transitionPickerUI}
 {confirmDialog && typeof document !== 'undefined' && createPortal(
   <div
@@ -7610,6 +8118,8 @@ document.body
       <input ref={imageInputRef} type="file" accept="image/*" multiple className="hidden" onChange={handleImageUpload} />
       <input ref={audioInputRef} type="file" accept="audio/*" multiple className="hidden" onChange={handleAudioUpload} />
 <input ref={voInputRef} type="file" accept="video/*" multiple className="hidden" onChange={handleVoUpload} />
+<input ref={cpediaInputRef} type="file" accept=".cpedia,application/json" className="hidden" onChange={onCpediaFilePicked} />
+<input ref={relinkInputRef} type="file" multiple className="hidden" onChange={(e) => { if (e.target.files) relinkFiles(e.target.files); e.target.value = ''; }} />
       {audioTracks.map((track) => (<AudioElement key={track.id} track={track} onReady={registerAudio} onCleanup={unregisterAudio} />))}
             <div className={cx('flex min-h-0 flex-1 flex-col gap-2 lg:grid lg:flex-1 lg:grid-cols-[116px_1fr_clamp(300px,26vw,380px)] lg:grid-rows-[minmax(0,1fr)_auto] lg:gap-4', propsOpen && 'flex-1 [@media(orientation:landscape)_and_(max-width:1023px)]:flex-none')}>
         {/* ===== RAIL LATERAL (solo desktop) ===== */}
@@ -7695,7 +8205,7 @@ return (
 <div className="pointer-events-none w-full" style={{ paddingTop: (st.fh / st.fw) * 100 + '%', backgroundImage: 'url(' + activeImage.url + ')', backgroundSize: (st.frames * 100) + '% 100%', backgroundPosition: pct + '% 0%', backgroundRepeat: 'no-repeat' }} />
 );
 }
-return <img src={activeImage.url} alt="Overlay" className="pointer-events-none h-auto w-full" draggable={false} />;
+return <img src={activeImage.url || undefined} alt="Overlay" className="pointer-events-none h-auto w-full" draggable={false} />;
 })()}
                       </div>
                     );
@@ -7786,10 +8296,10 @@ const voClip = vo.shape === 'circle' ? 'circle(closest-side at 50% 50%)' : vo.sh
 return (
 <div key={vo.id} onPointerDown={(e) => startOverlayPosDrag(e, 'video', vo.id)} onPointerMove={moveOverlayPosDrag} onPointerUp={endOverlayPosDrag} onPointerCancel={endOverlayPosDrag}
 className="pointer-events-auto absolute cursor-move touch-none select-none"
-style={{ left: vo.x, top: vo.y, width: (vo.size / 100) * REF_WIDTH, transform: `translate(-50%, -50%) translate(${an.dx}px, ${an.dy}px) scale(${an.f}) rotate(${vo.rotate}deg)`, opacity: voAlpha, display: inWin && !isLaneMuted(vo.laneId) ? 'block' : 'none', clipPath: voClip, zIndex: paintKeyOf(vo.laneId, 'video', vi) }}
+style={{ left: vo.x, top: vo.y, width: (vo.size / 100) * REF_WIDTH, transform: `translate(-50%, -50%) translate(${an.dx}px, ${an.dy}px) scale(${an.f}) rotate(${vo.rotate}deg)`, opacity: voAlpha, display: inWin && !isLaneMuted(vo.laneId) && vo.url ? 'block' : 'none', clipPath: voClip, zIndex: paintKeyOf(vo.laneId, 'video', vi) }}
 title="Arrastrá para mover la superposición">
 <video ref={(el) => { if (el) voElementsRef.current.set(vo.id, el); else voElementsRef.current.delete(vo.id); }}
-src={vo.url} playsInline muted={vo.muted} preload="auto" className={cx('pointer-events-none h-auto w-full', vo.chroma && 'hidden')} />
+src={vo.url || undefined} playsInline muted={vo.muted} preload="auto" className={cx('pointer-events-none h-auto w-full', vo.chroma && 'hidden')} />
 {vo.chroma && <ChromaVideoCanvas vo={vo} videoEl={voElementsRef.current.get(vo.id) || null} active={inWin && !isLaneMuted(vo.laneId)} />}
 </div>
 );
@@ -7898,26 +8408,41 @@ src={vo.url} playsInline muted={vo.muted} preload="auto" className={cx('pointer-
 
                <div className={cx('flex flex-col gap-2 lg:min-h-0 lg:flex-1 lg:gap-4 lg:order-3', propsOpen ? 'min-h-0 flex-1 [@media(orientation:landscape)_and_(max-width:1023px)]:flex-none' : 'shrink-0 lg:shrink')}>
           
-          <div className="hidden shrink-0 items-stretch gap-2 lg:flex">
-            <button onClick={openExportModal} disabled={projectDuration === 0 || exporting}
-              className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-green-500 to-emerald-500 px-4 py-3 text-sm font-black text-black transition-transform hover:scale-[1.02] disabled:opacity-40 disabled:hover:scale-100"
-              title={t('studio.actions.export')}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true">
-                <path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M5 21h14" />
-              </svg>
-           {exporting ? t('studio.actions.exporting', { n: exportProgress?.percent ?? 0 }) : t('studio.actions.export')}
+          <div className="hidden shrink-0 grid-cols-4 gap-2 lg:grid">
+         <button onClick={openExportModal} disabled={projectDuration === 0 || exporting}
+           className="flex flex-col items-center justify-center gap-1.5 rounded-xl bg-gradient-to-br from-green-500 to-emerald-600 px-3 py-3 text-[13px] font-black text-black shadow-lg shadow-emerald-950/40 transition-transform hover:scale-[1.03] active:scale-[0.98] disabled:opacity-40 disabled:hover:scale-100"
+           title={t('studio.actions.export')}>
+           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden="true">
+             <path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M5 21h14" />
+           </svg>
+           <span className="w-full truncate text-center">{exporting ? t('studio.actions.exporting', { n: exportProgress?.percent ?? 0 }) : t('studio.actions.export')}</span>
          </button>
-            <button onClick={newProject} disabled={exporting}
-              className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-500 to-indigo-500 px-4 py-3 text-sm font-black text-white transition-transform hover:scale-[1.02] disabled:opacity-40 disabled:hover:scale-100"
-              title={t('studio.modal.newProject')}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" className="h-4 w-4" aria-hidden="true">
-                <path d="M12 5v14M5 12h14" />
-              </svg>
-              {t('studio.actions.new')}
-            </button>
-          </div>
-                    
-<aside className={cx('flex flex-col overflow-hidden rounded-xl border border-slate-800 bg-slate-900/50 lg:min-h-0 lg:flex-1 [@media(orientation:landscape)_and_(max-width:1023px)]:hidden', propsOpen ? 'min-h-0 flex-1' : 'shrink-0 lg:shrink')}>
+         <button onClick={newProject} disabled={exporting}
+           className="flex flex-col items-center justify-center gap-1.5 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 px-3 py-3 text-[13px] font-black text-white shadow-lg shadow-indigo-950/40 transition-transform hover:scale-[1.03] active:scale-[0.98] disabled:opacity-40 disabled:hover:scale-100"
+           title={t('studio.modal.newProject')}>
+           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" className="h-5 w-5" aria-hidden="true">
+             <path d="M12 5v14M5 12h14" />
+           </svg>
+           <span className="w-full truncate text-center">{t('studio.actions.new')}</span>
+         </button>
+         <button onClick={saveCpediaFile} disabled={exporting}
+           className="flex flex-col items-center justify-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-900 px-3 py-3 text-[13px] font-bold text-slate-100 transition hover:border-cyan-400/60 hover:bg-slate-800/70 hover:text-cyan-200 disabled:opacity-40"
+           title={PJ.saveTip}>
+           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden="true">
+             <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" /><path d="M17 21v-8H7v8" /><path d="M7 3v5h8" />
+           </svg>
+           <span className="w-full truncate text-center">{PJ.save}</span>
+         </button>
+         <button onClick={() => cpediaInputRef.current?.click()} disabled={exporting}
+           className="flex flex-col items-center justify-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-900 px-3 py-3 text-[13px] font-bold text-slate-100 transition hover:border-violet-400/60 hover:bg-slate-800/70 hover:text-violet-200 disabled:opacity-40"
+           title={PJ.openTip}>
+           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden="true">
+             <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
+           </svg>
+           <span className="w-full truncate text-center">{PJ.open}</span>
+         </button>
+       </div>
+       <aside className={cx('flex flex-col overflow-hidden rounded-xl border border-slate-800 bg-slate-900/50 lg:min-h-0 lg:flex-1 [@media(orientation:landscape)_and_(max-width:1023px)]:hidden', propsOpen ? 'min-h-0 flex-1' : 'shrink-0 lg:shrink')}>
 <div className="flex shrink-0 items-center gap-1 border-b border-slate-800 p-1.5 lg:hidden">
 {propsTabs.map((tab) => (
 <button key={tab.id} onClick={() => { if (propsTab === tab.id && propsOpen) { setPropsOpen(false); } else { setPropsTab(tab.id); setPropsOpen(true); } }}
@@ -7987,8 +8512,59 @@ className={cx('flex min-h-0 flex-1 flex-col items-center justify-center gap-[cla
 {propsTab === 'inspector' && selectedText && (<>
 <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{selectedText.kind === 'subtitulo' ? 'Subtítulo' : t('studio.pasteText')}</p>
 <input type="text" value={selectedText.text} onChange={(e) => updateTextOverlay(selectedText.id, { text: e.target.value })} className="w-full rounded-lg bg-slate-800 px-3 py-2 text-sm text-white outline-none focus:ring-2 focus:ring-fuchsia-400" />
-<select value={selectedText.font} onChange={(e) => updateTextOverlay(selectedText.id, { font: e.target.value as TextOverlay['font'] })} className="w-full rounded-lg bg-slate-800 px-2 py-2 text-sm text-slate-200 outline-none focus:ring-2 focus:ring-fuchsia-400">
-<option value="sans">Sans (Roboto)</option><option value="serif">Serif (Merriweather)</option><option value="mono">Mono (Source Code Pro)</option><option value="roboto">Roboto</option><option value="playfair">Playfair Display</option><option value="montserrat">Montserrat</option><option value="opensans">Open Sans</option><option value="lato">Lato</option><option value="oswald">Oswald</option><option value="raleway">Raleway</option><option value="poppins">Poppins</option><option value="merriweather">Merriweather</option><option value="nunito">Nunito</option>
+<select value={selectedText.font} onChange={(e) => updateTextOverlay(selectedText.id, { font: e.target.value })} className="w-full rounded-lg bg-slate-800 px-2 py-2 text-sm text-slate-200 outline-none focus:ring-2 focus:ring-fuchsia-400">
+<optgroup label="Cinematográficas">
+<option value="bebasneue">Bebas Neue</option>
+<option value="anton">Anton</option>
+<option value="oswald">Oswald</option>
+<option value="barlowcondensed">Barlow Condensed</option>
+<option value="archivoblack">Archivo Black</option>
+<option value="leaguespartan">League Spartan</option>
+</optgroup>
+<optgroup label="Elegantes / Épicas">
+<option value="cinzel">Cinzel</option>
+<option value="cormorantgaramond">Cormorant Garamond</option>
+<option value="playfairdisplay">Playfair Display</option>
+<option value="bodonimoda">Bodoni Moda</option>
+<option value="dmserifdisplay">DM Serif Display</option>
+<option value="marcellus">Marcellus</option>
+</optgroup>
+<optgroup label="Modernas / Tech">
+<option value="spacegrotesk">Space Grotesk</option>
+<option value="sora">Sora</option>
+<option value="unbounded">Unbounded</option>
+<option value="rajdhani">Rajdhani</option>
+<option value="exo2">Exo 2</option>
+<option value="manrope">Manrope</option>
+</optgroup>
+<optgroup label="Caligráficas">
+<option value="allura">Allura</option>
+<option value="greatvibes">Great Vibes</option>
+<option value="caveat">Caveat</option>
+<option value="dancingscript">Dancing Script</option>
+<option value="satisfy">Satisfy</option>
+</optgroup>
+<optgroup label="Vintage / Editorial">
+<option value="specialelite">Special Elite</option>
+<option value="ibmplexmono">IBM Plex Mono</option>
+<option value="spacemono">Space Mono</option>
+<option value="abrilfatface">Abril Fatface</option>
+<option value="alfaslabone">Alfa Slab One</option>
+</optgroup>
+<optgroup label="Generales">
+<option value="inter">Inter</option>
+<option value="montserrat">Montserrat</option>
+<option value="poppins">Poppins</option>
+<option value="roboto">Roboto</option>
+<option value="lato">Lato</option>
+<option value="raleway">Raleway</option>
+<option value="nunito">Nunito</option>
+<option value="merriweather">Merriweather</option>
+<option value="sourcecodepro">Source Code Pro</option>
+<option value="librebaskerville">Libre Baskerville</option>
+<option value="barlow">Barlow</option>
+<option value="outfit">Outfit</option>
+</optgroup>
 </select>
 <div className="grid grid-cols-2 gap-2">
 <button onClick={() => updateTextOverlay(selectedText.id, { bold: !selectedText.bold })} className={cx('rounded-lg py-2 text-sm font-bold transition-colors', selectedText.bold ? 'bg-fuchsia-500 text-black' : 'bg-slate-800 text-slate-300 hover:bg-slate-700')}>B</button>
@@ -8526,6 +9102,7 @@ title={sh === 'none' ? 'Rectangular' : sh === 'round' ? 'Bordes redondeados' : '
       onClick={() => {
         if (tool.id === 'comment') { setCommentStudioOpen(true); return; }
         if (tool.id === 'media') { setMediaLibOpen(true); return; }
+if (tool.id === 'title') { if (isPlus) setTitleStudioOpen(true); else window.location.href = '/plus'; return; }
         if (isPlus) setOpeningStudioOpen(true);
         else window.location.href = '/plus';
       }}
@@ -8613,7 +9190,11 @@ title={sh === 'none' ? 'Rectangular' : sh === 'round' ? 'Bordes redondeados' : '
             <span className="w-full truncate leading-none">{previewRenderStatus.rendering ? `${previewPercent}%` : 'Transiciones'}</span>
           </button>
         </div>
-      </div>
+        <div className="flex shrink-0 rounded-xl border border-slate-800 bg-slate-900/60 p-1">
+      <button onClick={saveCpediaFile} disabled={exporting} className="flex min-w-0 flex-col items-center gap-1 rounded-lg px-2 py-1.5 text-[9px] font-semibold text-slate-300 hover:bg-slate-800 disabled:opacity-40"><span className="flex h-5 w-full items-center justify-center"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" /><path d="M17 21v-8H7v8" /><path d="M7 3v5h8" /></svg></span><span className="w-full truncate leading-none">{PJ.save}</span></button>
+      <button onClick={() => cpediaInputRef.current?.click()} disabled={exporting} className="flex min-w-0 flex-col items-center gap-1 rounded-lg px-2 py-1.5 text-[9px] font-semibold text-slate-300 hover:bg-slate-800 disabled:opacity-40"><span className="flex h-5 w-full items-center justify-center"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></svg></span><span className="w-full truncate leading-none">{PJ.open}</span></button>
+    </div>
+  </div>
       {/* ===== TIMELINE CON ZOOM ===== */}
       <div className={cx('relative flex-none h-[32dvh] min-h-[120px] max-h-[280px] flex-col rounded-xl border border-slate-800 bg-slate-900/60 [@media(orientation:landscape)_and_(max-width:1023px)]:h-[38dvh] [@media(orientation:landscape)_and_(max-width:1023px)]:min-h-[70px] [@media(orientation:landscape)_and_(max-width:1023px)]:max-h-none lg:h-[34vh] lg:min-h-[260px] lg:max-h-[420px] lg:flex-none lg:shrink-0', propsOpen ? 'hidden lg:flex [@media(orientation:landscape)_and_(max-width:1023px)]:flex' : 'flex')} style={{ '--tz': String(clamp(pps / DEFAULT_PPS, 1, 1.5)) } as React.CSSProperties}>
                 <div className="absolute right-1 top-1 z-50 flex items-center gap-0.5 rounded-md border border-slate-700 bg-slate-950/95 p-0.5 shadow-lg shadow-black/40 backdrop-blur lg:right-3 lg:top-3 lg:gap-1 lg:rounded-lg lg:p-1">
@@ -8804,6 +9385,7 @@ title={sh === 'none' ? 'Rectangular' : sh === 'round' ? 'Bordes redondeados' : '
     style={{ width: `${(blendLen(i - 1) / effLen(c)) * 100}%`, background: 'repeating-linear-gradient(-45deg, rgba(34,211,238,0.32) 0 5px, rgba(34,211,238,0.10) 5px 10px)' }} />
 )}
                       <p className="relative truncate text-xs font-semibold text-cyan-200 drop-shadow">{c.name}{c.muted && ' 🔇'}</p>
+{!c.url && (<span className="absolute right-1 top-1 rounded bg-rose-500/85 px-1 py-0.5 text-[8px] font-black text-white">{PJ.badgeOffline}</span>)}
                       <p className="relative text-[10px] text-slate-400 drop-shadow">{effLen(c).toFixed(1)}s{c.speed !== 1 && ` · ${c.speed}x`}{c.rotate !== 0 && ` · ${c.rotate}°`}</p>
                       <div onPointerDown={(e) => startTrimDrag(e, c, 'start')} onPointerMove={moveTrimDrag} onPointerUp={endTrimDrag} onPointerCancel={endTrimDrag} className="absolute bottom-0 left-0 top-0 w-2 cursor-ew-resize touch-none bg-cyan-400/40 transition-colors hover:bg-cyan-400" title="Recortar inicio" />
                       <div onPointerDown={(e) => startTrimDrag(e, c, 'end')} onPointerMove={moveTrimDrag} onPointerUp={endTrimDrag} onPointerCancel={endTrimDrag} className="absolute bottom-0 right-0 top-0 w-2 cursor-ew-resize touch-none bg-cyan-400/40 transition-colors hover:bg-cyan-400" title="Recortar final" />
@@ -8875,7 +9457,7 @@ title={hasTransition ? `${TRANSITION_TYPES.find((x) => x.id === c.transition?.ty
       {/* ===== GRILLA DE IMPORTS MÓVIL ===== */}
          
       <p className="hidden shrink-0 text-center text-[11px] text-slate-600 lg:block">
-        Shift + clic = selección múltiple · Arrastrá clips seleccionados para moverlos juntos · Arrastrá el fondo vacío con el mouse = desplazarte por la timeline · Ruedita = zoom · Ctrl+Z deshacer · Espacio = play/pausa · ←/→ = frame a frame (mantener apretado = avance lento) · Tu proyecto se autoguarda en este navegador · Supr = eliminar seleccionado · ✨ entre clips = transición · 🟢 Previsualizar = verlas en el preview
+        Shift + clic = selección múltiple · Arrastrá clips seleccionados para moverlos juntos · Arrastrá el fondo vacío con el mouse = desplazarte por la timeline · Ruedita = zoom · Ctrl+Z deshacer · Espacio = play/pausa · ←/→ = frame a frame (mantener apretado = avance lento) · Tu proyecto se autoguarda en este navegador · Supr = eliminar seleccionado · ✨ entre clips = transición · 🟢 Previsualizar = verlas en el preview · 💾 el .cpedia embebe los medios generados (🧬 títulos, openings, stickers) para que no se pierdan al mudar de navegador
       </p>
     </div>
   );
