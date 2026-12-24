@@ -24,6 +24,8 @@ import { CREATOR_TOOL_LOGOS } from '@/lib/creator-tool-logos';
 import { FONT_STACKS, FONT_VARIANTS } from './clipediaFonts';
 import { buildCpediaDoc, serializeCpedia, parseCpedia, downloadCpedia, fileMatchesAsset, OFFLINE_IMAGE } from './cpediaProject';
 import type { CpediaAsset, CpediaDoc } from './cpediaProject';
+import StudioPlusGate from '@/components/studio/StudioPlusGate';
+import type { StudioGateKey } from '@/lib/i18n/studio-gate';
 
 
 type TransitionType =
@@ -2240,6 +2242,7 @@ const [commentStudioOpen, setCommentStudioOpen] = useState(false);
 const [mediaLibOpen, setMediaLibOpen] = useState(false);
 const [openingStudioOpen, setOpeningStudioOpen] = useState(false);
 const [titleStudioOpen, setTitleStudioOpen] = useState(false);
+const [plusGate, setPlusGate] = useState<StudioGateKey | null>(null);
 const [asrModelPick, setAsrModelPick] = useState<AsrModelId>(() => { const pref = readAsrPref(); const wanted = pref?.model ?? (IS_MOBILE ? 'tiny' : 'base'); return (ASR_MODELS.some((m) => m.id === wanted) ? wanted : 'base') as AsrModelId; });
 const [asrLangPick, setAsrLangPick] = useState<AsrLanguage>(() => (readAsrPref()?.lang ?? 'es') as AsrLanguage);
 const [asrRemember, setAsrRemember] = useState(true);
@@ -7592,6 +7595,7 @@ document.body
 const openingStudioUI = openingStudioOpen && isPlus && typeof document !== 'undefined' ? (
   <OpeningStudio onClose={() => setOpeningStudioOpen(false)} onExport={addOpeningResult} width={REF_WIDTH} height={REF_HEIGHT} />
 ) : null;
+const plusGateUI = plusGate ? <StudioPlusGate tool={plusGate} onClose={() => setPlusGate(null)} /> : null;
 const titleStudioUI = titleStudioOpen && isPlus && typeof document !== 'undefined' ? (
   <TitleStudio onClose={() => setTitleStudioOpen(false)} onExport={addTitleStudioResult} width={REF_WIDTH} height={REF_HEIGHT} />
 ) : null;
@@ -7777,6 +7781,7 @@ const timelineGutterWidth = TIMELINE_GUTTER_WIDTH;
 {commentStudioUI}
 {openingStudioUI}
 {titleStudioUI}
+{plusGateUI}
 {transitionPickerUI}
 {confirmDialog && typeof document !== 'undefined' && createPortal(
   <div
@@ -8801,7 +8806,7 @@ className={cx('flex min-h-0 flex-1 flex-col items-center justify-center gap-[cla
 {selectedText.kind === 'subtitulo' && (
   <div className="rounded-xl border border-violet-400/30 bg-gradient-to-br from-violet-500/10 via-slate-900/70 to-cyan-500/5 p-3">
     <div className="flex items-center gap-2"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/[0.06] bg-[#060b16]"><img src={SUBTITLE_STUDIO_LOGO} alt="" aria-hidden="true" draggable={false} className="h-7 w-7 object-contain drop-shadow-[0_2px_8px_rgba(139,92,246,0.35)]" /></span><div className="min-w-0 flex-1"><p className="text-xs font-black"><StudioBrandTitle name="Subtitle" /></p><p className="text-[10px] text-slate-400">{t('studio.style.studioDesc')}</p></div><span className="rounded-full border border-violet-400/40 bg-violet-500/15 px-2 py-0.5 text-[9px] font-black text-violet-200">PLUS</span></div>
-    <button onClick={() => setSubtitleStudioOpen(true)} className="mt-3 w-full rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 px-3 py-2.5 text-xs font-black text-white shadow-lg shadow-violet-950/30 transition hover:brightness-110">{t('studio.style.studioOpen')}</button>
+    <button onClick={() => { if (isPlus) setSubtitleStudioOpen(true); else setPlusGate('subtitle'); }} className="mt-3 w-full rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 px-3 py-2.5 text-xs font-black text-white shadow-lg shadow-violet-950/30 transition hover:brightness-110">{t('studio.style.studioOpen')}</button>
   </div>
 )}
 </>)}
@@ -9126,9 +9131,8 @@ title={sh === 'none' ? 'Rectangular' : sh === 'round' ? 'Bordes redondeados' : '
       onClick={() => {
         if (tool.id === 'comment') { setCommentStudioOpen(true); return; }
         if (tool.id === 'media') { setMediaLibOpen(true); return; }
-if (tool.id === 'title') { if (isPlus) setTitleStudioOpen(true); else window.location.href = '/plus'; return; }
-        if (isPlus) setOpeningStudioOpen(true);
-        else window.location.href = '/plus';
+if (tool.id === 'title') { if (isPlus) setTitleStudioOpen(true); else setPlusGate('title'); return; }
+        if (isPlus) setOpeningStudioOpen(true); else setPlusGate('opening');
       }}
       title={locked ? L.locked : L.desc}
       className={cx('group flex w-full items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left transition', tool.frame)}
