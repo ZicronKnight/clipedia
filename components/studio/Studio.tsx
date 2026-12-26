@@ -26,6 +26,8 @@ import { buildCpediaDoc, serializeCpedia, parseCpedia, downloadCpedia, fileMatch
 import type { CpediaAsset, CpediaDoc } from './cpediaProject';
 import StudioPlusGate from '@/components/studio/StudioPlusGate';
 import type { StudioGateKey } from '@/lib/i18n/studio-gate';
+import OverlayLaneThumbs from '@/components/studio/OverlayLaneThumbs';
+import OverlayEnvelope, { EnvelopeToggle } from '@/components/studio/OverlayEnvelope';
 
 
 type TransitionType =
@@ -466,6 +468,9 @@ async function ensureStudioFontLoaded(fontKey: string, bold: boolean, sample = '
 }
 
 let counter = 0;
+// Alto de V1 aplicado a las pistas de superposición de video.
+const OVERLAY_LANE_CSS = "[data-lanerow=\"video:main\"]{background-image:linear-gradient(90deg,rgba(34,211,238,.95) 0 3px,transparent 3px),linear-gradient(180deg,rgba(34,211,238,.08),rgba(34,211,238,0))}[data-lanerow^=\"video:\"]:not([data-lanerow=\"video:main\"]){background-image:linear-gradient(90deg,rgba(192,132,252,.95) 0 3px,transparent 3px),linear-gradient(180deg,rgba(168,85,247,.12),rgba(168,85,247,.02))}div:has(> [data-clip-item^=\"video:\"]){background-image:linear-gradient(180deg,rgba(168,85,247,.06),rgba(168,85,247,.015))}[data-clip-item^=\"video:\"]{overflow:hidden}";
+
 function uid() { counter += 1; return `clip-${Date.now()}-${counter}`; }
 function clamp(v: number, min: number, max: number) { return Math.min(Math.max(v, min), max); }
 // ===== ANIMACIONES DE ENTRADA/SALIDA DE OVERLAYS =====
@@ -7420,7 +7425,7 @@ void histVersion;
 const renderTextBlock = (txt: TextOverlay) => {
 const isSelected = isEventSelected(txt.id); const width = (txt.end - txt.start) * pps; const left = txt.start * pps;
 const isDraggingThis = dropPreview !== null && isSelected;
-return (<div key={txt.id} draggable={false} data-timeline-event="true" data-clip-item={`text:${txt.id}`} onPointerDown={(e) => startOverlayTimeDrag(e, txt.id, 'text', 'move')} onPointerMove={moveOverlayTimeDrag} onPointerUp={endOverlayTimeDrag} onPointerCancel={endOverlayTimeDrag} style={{ left, width }} className={`absolute bottom-1 top-1 select-none touch-none overflow-hidden rounded-md border px-2 transition-transform ${isDraggingThis ? 'z-40 scale-[1.02] cursor-grabbing border-fuchsia-300 bg-fuchsia-500/35 ring-2 ring-cyan-300 shadow-[0_8px_24px_rgba(0,0,0,0.75)]' : isSelected ? 'z-20 cursor-grab border-fuchsia-400 bg-fuchsia-500/20 ring-1 ring-fuchsia-400' : 'z-10 cursor-grab border-fuchsia-400/60 bg-fuchsia-500/10'}`} title="Arrastrá para mover o cambiar de pista · bordes para recortar">
+return (<div key={txt.id} draggable={false} data-timeline-event="true" data-clip-item={`text:${txt.id}`} onPointerDown={(e) => startOverlayTimeDrag(e, txt.id, 'text', 'move')} onPointerMove={moveOverlayTimeDrag} onPointerUp={endOverlayTimeDrag} onPointerCancel={endOverlayTimeDrag} style={{ left, width }} className={`absolute bottom-1 top-1 select-none touch-none overflow-hidden rounded-md border px-2 transition-transform ${isDraggingThis ? 'z-40 scale-[1.02] cursor-grabbing border-fuchsia-300 bg-fuchsia-500/35 ring-2 ring-cyan-300 shadow-[0_8px_24px_rgba(0,0,0,0.75)]' : isSelected ? 'z-20 cursor-grab border-fuchsia-400 bg-fuchsia-500/20 ring-1 ring-fuchsia-400' : 'z-10 cursor-grab border-fuchsia-400/60 bg-fuchsia-500/10'}`} title="Arrastrá para mover o cambiar de pista · bordes para recortar"><OverlayEnvelope item={txt} pps={pps} family="text" />
 <div className="relative z-10 flex h-full items-center justify-between gap-1">
   <p className="truncate text-[10px] font-semibold text-fuchsia-100 drop-shadow">{txt.kind === 'subtitulo' ? '💬' : 'T:'} {txt.text}</p>
   {isDraggingThis && (
@@ -7713,7 +7718,8 @@ const timelineGutterWidth = TIMELINE_GUTTER_WIDTH;
 
   return (
         <div ref={shellRef} style={{ '--shelloff': shellOffset + 'px' } as React.CSSProperties} className="flex h-[calc(100vh-var(--shelloff,0px))] flex-col gap-2 overflow-hidden p-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] supports-[height:100dvh]:h-[calc(100dvh-var(--shelloff,0px))] lg:h-[calc(100dvh-57px)] lg:min-h-[620px] lg:gap-4 lg:p-4 lg:pb-4" onDragEnter={onDragEnter} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
-      <style>{FONT_FACE_CSS + `
+      <style>{OVERLAY_LANE_CSS}</style>
+<style>{FONT_FACE_CSS + `
 @keyframes laneMenuPop { 0% { opacity: 0; transform: translateX(-10px) scale(0.95); } 100% { opacity: 1; transform: translateX(0) scale(1); } } @keyframes laneDrawerSlideIn {
   0% { opacity: 0; transform: translateY(-50%) translateX(-14px) scaleX(0.92); }
   100% { opacity: 1; transform: translateY(-50%) translateX(0) scaleX(1); }
@@ -9314,7 +9320,7 @@ if (tool.id === 'title') { if (isPlus) setTitleStudioOpen(true); else setPlusGat
     {items.map((img) => {
       const isSelected = isEventSelected(img.id); const width = (img.end - img.start) * pps; const left = img.start * pps;
       const isDraggingThis = dropPreview !== null && isSelected;
-      return <div key={img.id} draggable={false} data-timeline-event="true" data-clip-item={`image:${img.id}`} onPointerDown={(e) => startOverlayTimeDrag(e, img.id, 'image', 'move')} onPointerMove={moveOverlayTimeDrag} onPointerUp={endOverlayTimeDrag} onPointerCancel={endOverlayTimeDrag} style={{ left, width }} className={`absolute bottom-1 top-1 select-none touch-none overflow-hidden rounded-md border px-2 transition-transform ${isDraggingThis ? 'z-40 scale-[1.02] cursor-grabbing border-pink-300 bg-pink-500/35 ring-2 ring-cyan-300 shadow-[0_8px_24px_rgba(0,0,0,0.75)]' : isSelected ? 'z-20 cursor-grab border-pink-400 bg-pink-500/20 ring-1 ring-pink-400' : 'z-10 cursor-grab border-pink-400/60 bg-pink-500/10'}`} title="Shift + clic para selección múltiple · arrastrá para mover o cambiar de pista">
+      return <div key={img.id} draggable={false} data-timeline-event="true" data-clip-item={`image:${img.id}`} onPointerDown={(e) => startOverlayTimeDrag(e, img.id, 'image', 'move')} onPointerMove={moveOverlayTimeDrag} onPointerUp={endOverlayTimeDrag} onPointerCancel={endOverlayTimeDrag} style={{ left, width }} className={`absolute bottom-1 top-1 select-none touch-none overflow-hidden rounded-md border px-2 transition-transform ${isDraggingThis ? 'z-40 scale-[1.02] cursor-grabbing border-pink-300 bg-pink-500/35 ring-2 ring-cyan-300 shadow-[0_8px_24px_rgba(0,0,0,0.75)]' : isSelected ? 'z-20 cursor-grab border-pink-400 bg-pink-500/20 ring-1 ring-pink-400' : 'z-10 cursor-grab border-pink-400/60 bg-pink-500/10'}`} title="Shift + clic para selección múltiple · arrastrá para mover o cambiar de pista"><OverlayEnvelope item={img} pps={pps} family="image" />
         <div className="relative z-10 flex h-full items-center justify-between gap-1">
           <p className="truncate text-[10px] font-semibold text-pink-100 drop-shadow">🖼️ {img.name}</p>
           {isDraggingThis && (
@@ -9348,7 +9354,7 @@ if (tool.id === 'title') { if (isPlus) setTitleStudioOpen(true); else setPlusGat
             {items.map((vo) => {
       const isSelected = isEventSelected(vo.id); const width = (vo.end - vo.start) * pps; const left = vo.start * pps;
       const isDraggingThis = dropPreview !== null && isSelected;
-      return <div key={vo.id} draggable={false} data-timeline-event="true" data-clip-item={`video:${vo.id}`} onPointerDown={(e) => startOverlayTimeDrag(e, vo.id, 'video', 'move')} onPointerMove={moveOverlayTimeDrag} onPointerUp={endOverlayTimeDrag} onPointerCancel={endOverlayTimeDrag} style={{ left, width }} className={`absolute bottom-1 top-1 select-none touch-none overflow-hidden rounded-md border px-2 transition-transform ${isDraggingThis ? 'z-40 scale-[1.02] cursor-grabbing border-amber-300 bg-amber-500/35 ring-2 ring-cyan-300 shadow-[0_8px_24px_rgba(0,0,0,0.75)]' : isSelected ? 'z-20 cursor-grab border-amber-400 bg-amber-500/20 ring-1 ring-amber-400' : 'z-10 cursor-grab border-amber-400/60 bg-amber-500/10'}`} title="Shift + clic para selección múltiple · arrastrá para mover o cambiar de pista">
+      return <div key={vo.id} draggable={false} data-timeline-event="true" data-clip-item={`video:${vo.id}`} onPointerDown={(e) => startOverlayTimeDrag(e, vo.id, 'video', 'move')} onPointerMove={moveOverlayTimeDrag} onPointerUp={endOverlayTimeDrag} onPointerCancel={endOverlayTimeDrag} style={{ left, width }} className={`absolute bottom-1 top-1 select-none touch-none overflow-hidden rounded-md border px-2 transition-transform ${isDraggingThis ? 'z-40 scale-[1.02] cursor-grabbing border-amber-300 bg-amber-500/35 ring-2 ring-cyan-300 shadow-[0_8px_24px_rgba(0,0,0,0.75)]' : isSelected ? 'z-20 cursor-grab border-amber-400 bg-amber-500/20 ring-1 ring-amber-400' : 'z-10 cursor-grab border-amber-400/60 bg-amber-500/10'}`} title="Shift + clic para selección múltiple · arrastrá para mover o cambiar de pista"><OverlayLaneThumbs url={vo.url} from={vo.offset} span={vo.end - vo.start} /><OverlayEnvelope item={vo} pps={pps} family="video" />
         {/* gain-line-vo */}
 {(() => { const muted = vo.muted || isLaneMuted(vo.laneId); const vol = muted ? 0 : clamp((vo.volume ?? 1) * getLaneVolume(vo.laneId), 0, 1); const gainTop = (1 - vol) * 100; return (
 <div className="pointer-events-none absolute left-0 right-0 z-20" style={{ top: `calc(${gainTop}% - ${(1 - vol) * 2}px)` }}>
@@ -9414,7 +9420,7 @@ if (tool.id === 'title') { if (isPlus) setTitleStudioOpen(true); else setPlusGat
                       <p className="relative text-[10px] text-slate-400 drop-shadow">{effLen(c).toFixed(1)}s{c.speed !== 1 && ` · ${c.speed}x`}{c.rotate !== 0 && ` · ${c.rotate}°`}</p>
                       <div onPointerDown={(e) => startTrimDrag(e, c, 'start')} onPointerMove={moveTrimDrag} onPointerUp={endTrimDrag} onPointerCancel={endTrimDrag} className="absolute bottom-0 left-0 top-0 w-2 cursor-ew-resize touch-none bg-cyan-400/40 transition-colors hover:bg-cyan-400" title="Recortar inicio" />
                       <div onPointerDown={(e) => startTrimDrag(e, c, 'end')} onPointerMove={moveTrimDrag} onPointerUp={endTrimDrag} onPointerCancel={endTrimDrag} className="absolute bottom-0 right-0 top-0 w-2 cursor-ew-resize touch-none bg-cyan-400/40 transition-colors hover:bg-cyan-400" title="Recortar final" />
-                    </div>
+                    <OverlayEnvelope item={c} pps={pps} family="clip" span={(c.trimEnd - c.trimStart) / (c.speed || 1)} xfadeDur={hasTransition ? (c.transition?.duration ?? 0) : 0} /></div>
                     {i < clips.length - 1 && (
 <div className="absolute z-20" style={{ left: videoStarts[i + 1] * pps - 12, top: '50%' }}>
 <button
@@ -9481,7 +9487,8 @@ title={hasTransition ? `${TRANSITION_TYPES.find((x) => x.id === c.transition?.ty
       </div>
       {/* ===== GRILLA DE IMPORTS MÓVIL ===== */}
          
-      <p className="hidden shrink-0 text-center text-[11px] text-slate-600 lg:block">
+      <div className="mb-2 flex flex-wrap items-center gap-2"><EnvelopeToggle /></div>
+<p className="hidden shrink-0 text-center text-[11px] text-slate-600 lg:block">
         Shift + clic = selección múltiple · Arrastrá clips seleccionados para moverlos juntos · Arrastrá el fondo vacío con el mouse = desplazarte por la timeline · Ruedita = zoom · Ctrl+Z deshacer · Espacio = play/pausa · ←/→ = frame a frame (mantener apretado = avance lento) · Tu proyecto se autoguarda en este navegador · Supr = eliminar seleccionado · ✨ entre clips = transición · 🟢 Previsualizar = verlas en el preview · 💾 el .cpedia embebe los medios generados (🧬 títulos, openings, stickers) para que no se pierdan al mudar de navegador
       </p>
     </div>
