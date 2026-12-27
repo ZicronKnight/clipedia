@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { toBlobURL } from '@ffmpeg/util';
 import { putAsset, getAsset, saveProject, loadProject, clearProject, StoredProject } from '@/lib/projectStore';
 import { IconVideo, IconImage, IconText, IconAudio, IconUndo, IconRedo, IconScissors, IconTrash, IconCrop, IconFit, IconPlay, IconPause, IconSkipBack, IconSkipForward, IconSparkles, IconPlayCorel, IconPauseCorel, Icon480p, IconSuperponer } from './icons';
-import { ASR_MODELS, ASR_LANGS, AsrModelId, AsrLanguage, asrDownloadedModels, asrSpeedFactor, readAsrPref, writeAsrPref, decodeSegment16k, transcribeSegment, groupWordsIntoCaptions } from './asr';
+import { ASR_MODELS, ASR_LANGS, AsrModelId, AsrLanguage, asrDownloadedModels, asrSpeedFactor, readAsrPref, writeAsrPref, decodeSegment16k, transcribeSegment, groupWordsIntoCaptions, isAsrBackground } from './asr';
 import { extractSegment, extractAudioSegment } from './segmentExtractor';
 import { computeChunkBoundaries } from './chunkedExport';
 import { CommentStudioModal } from './commentStudio';
@@ -28,6 +28,7 @@ import StudioPlusGate from '@/components/studio/StudioPlusGate';
 import type { StudioGateKey } from '@/lib/i18n/studio-gate';
 import OverlayLaneThumbs from '@/components/studio/OverlayLaneThumbs';
 import OverlayEnvelope, { EnvelopeToggle } from '@/components/studio/OverlayEnvelope';
+import { asrModelsDict } from '@/lib/i18n/asr-models';
 
 
 type TransitionType =
@@ -1310,6 +1311,132 @@ function yieldToMain(): Promise<void> {
   });
 }
 
+// ===== PRECISIÓN DE SUBTÍTULOS (nivel de módulo) =====
+// Whisper devuelve tiempos relativos a su ventana de 30s, repite palabras
+// en el borde de cada tramo y puede estirar el último token más allá del
+// audio real. Sin este filtro los bloques se montan y caen corridos.
+function sanitizeAsrWords(raw: any[], maxSec = Infinity): any[] {
+  const out: any[] = [];
+  for (const w of raw || []) {
+    const text = String(w.word ?? w.text ?? '').trim();
+    if (!text) continue;
+    const s0 = Number(w.start ?? w.t0 ?? w.from ?? NaN);
+    if (!isFinite(s0) || s0 < 0) continue;
+    const e0 = Number(w.end ?? w.t1 ?? w.to ?? NaN);
+    const start = Math.min(s0, maxSec);
+    const guess = start + Math.min(0.7, Math.max(0.14, text.length * 0.055));
+    let end = isFinite(e0) && e0 > start ? e0 : guess;
+    end = Math.min(end, maxSec);
+    if (end <= start) end = Math.min(maxSec, start + 0.1);
+    if (end <= start) continue;
+    out.push({ ...w, word: text, text, start, end, t0: start, t1: end, from: start, to: end });
+  }
+  out.sort((a, b) => a.start - b.start || a.end - b.end);
+  const dedup: any[] = [];
+  for (const w of out) {
+    const prev = dedup[dedup.length - 1];
+    if (prev && prev.text.toLowerCase() === w.text.toLowerCase() && Math.abs(w.start - prev.start) < 0.45) {
+      prev.end = Math.max(prev.end, w.end);
+      prev.t1 = prev.end; prev.to = prev.end;
+      continue;
+    }
+    dedup.push(w);
+  }
+  for (let i = 0; i < dedup.length - 1; i++) {
+    const limit = dedup[i + 1].start;
+    if (dedup[i].end > limit) {
+      dedup[i].end = Math.max(dedup[i].start + 0.06, limit);
+      dedup[i].t1 = dedup[i].end; dedup[i].to = dedup[i].end;
+    }
+  }
+  return dedup;
+}
+
+// Coloca los bloques dentro del tramo y garantiza que ninguno pise al
+// siguiente. Dos bloques casi simultáneos se fusionan en uno.
+function placeSubtitleBlocks(raw: TextOverlay[], from: number, to: number): TextOverlay[] {
+  // Tope duro: ningún bloque pasa de estas palabras o caracteres. Antes los
+  // vecinos solapados se fusionaban concatenando texto y eso armaba bloques
+  // de 20+ palabras. Ahora se parte y el solape se resuelve recortando.
+  const MAX_WORDS = 4;
+  const MAX_CHARS = 42;
+  const MIN = 0.28;
+  const GAP = 0.04;
+  const out: TextOverlay[] = [];
+  const sorted = (raw || [])
+    .filter((b) => (b.text || '').trim())
+    .slice()
+    .sort((a, b) => a.start - b.start);
+  for (const b of sorted) {
+    const start = clamp(b.start, from, to);
+    const end = clamp(Math.max(b.end, start + MIN), from, to);
+    const tokens = (b.text || '').trim().split(/\s+/).filter(Boolean);
+    if (!tokens.length) continue;
+    const words = b.words && b.words.length === tokens.length ? b.words : null;
+    const groups: number[][] = [];
+    let g: number[] = [];
+    let chars = 0;
+    for (let i = 0; i < tokens.length; i++) {
+      const w = tokens[i];
+      if (g.length && (g.length >= MAX_WORDS || chars + 1 + w.length > MAX_CHARS)) {
+        groups.push(g); g = []; chars = 0;
+      }
+      chars += (g.length ? 1 : 0) + w.length;
+      g.push(i);
+    }
+    if (g.length) groups.push(g);
+    const totalCh = Math.max(1, tokens.reduce((a, t) => a + t.length, 0));
+    const span = Math.max(0.2, end - start);
+    for (const idxs of groups) {
+      const text = idxs.map((i) => tokens[i]).join(" ");
+      let ps = start;
+      let pe = end;
+      if (words) {
+        ps = clamp(words[idxs[0]].start, from, to);
+        pe = clamp(words[idxs[idxs.length - 1]].end, from, to);
+      } else {
+        const before = tokens.slice(0, idxs[0]).reduce((a, t) => a + t.length, 0);
+        const mine = idxs.reduce((a, i) => a + tokens[i].length, 0);
+        ps = start + (before / totalCh) * span;
+        pe = start + ((before + mine) / totalCh) * span;
+      }
+      pe = Math.min(to, Math.max(pe, ps + MIN));
+      const piece: TextOverlay = { ...b, id: uid(), text, start: ps, end: pe };
+      piece.words = words ? idxs.map((i) => ({ ...words[i] })) : undefined;
+      out.push(piece);
+    }
+  }
+  out.sort((a, b) => a.start - b.start);
+  // Solape: se recorta el final del anterior. Jamás se une texto.
+  for (let i = 0; i < out.length - 1; i++) {
+    const limit = out[i + 1].start - GAP;
+    if (out[i].end > limit) out[i].end = Math.max(out[i].start + 0.16, limit);
+  }
+  const last = out[out.length - 1];
+  if (last && last.end > to) last.end = to;
+  for (const b of out) {
+    if (!b.words || !b.words.length) continue;
+    const ws = b.words
+      .map((w) => ({ ...w, start: clamp(w.start, b.start, b.end), end: clamp(w.end, b.start, b.end) }))
+      .filter((w) => w.end > w.start);
+    const n = b.text.trim().split(/\s+/).filter(Boolean).length;
+    b.words = ws.length === n ? ws : undefined;
+  }
+  return out.filter((b) => b.end - b.start >= 0.14);
+}
+
+// Regenerar no apila: reemplaza los subtítulos de esa pista en el rango.
+function replaceSubtitleRange(prev: TextOverlay[], next: TextOverlay[], laneId: string): TextOverlay[] {
+  if (!next.length) return prev;
+  const from = next[0].start;
+  const to = next[next.length - 1].end;
+  const kept = prev.filter((t) => {
+    if (t.kind !== 'subtitulo') return true;
+    if ((t.laneId || 'subtitle-1') !== laneId) return true;
+    return t.end <= from + 0.02 || t.start >= to - 0.02;
+  });
+  return kept.concat(next);
+}
 function extractPcmFloat32(audio: any): { pcm: Float32Array | null; sr: number } {
   const pcm: Float32Array | null =
     audio instanceof Float32Array ? audio :
@@ -1346,11 +1473,18 @@ async function transcribeSegmentChunked(opts: {
     });
     opts.onTranscribeProgress?.(100);
     await yieldToMain();
-    return res || [];
+    return sanitizeAsrWords(res || [], pcm ? pcm.length / sr : Infinity);
   }
 
   // En clips medianos/largos: procesamos en ventanas de 24s con 0.4s de solape suave y respiro de UI entre cada ventana
-  const windowSec = 24;
+  // Ventanas de transcripción según el peso del modelo. Los modelos grandes
+// multiplican el KV-cache; con 24s fijos el heap WASM revienta (bad_alloc).
+const ASR_WINDOW_BY_MODEL: Record<string, number> = { tiny: 24, base: 20, small: 18 };
+function asrWindowFor(modelId: string): number {
+  const k = Object.keys(ASR_WINDOW_BY_MODEL).find((id) => modelId.toLowerCase().includes(id));
+  return k ? ASR_WINDOW_BY_MODEL[k] : 16;
+}
+const windowSec = asrWindowFor(opts.modelId);
   const totalSec = pcm.length / sr;
   const allWords: any[] = [];
   let cursorSec = 0;
@@ -1359,7 +1493,10 @@ async function transcribeSegmentChunked(opts: {
 
   while (cursorSec < totalSec) {
     const endSec = Math.min(totalSec, cursorSec + windowSec);
-    const startSample = Math.floor(cursorSec * sr);
+    // 0.4s de solape: cortar en seco parte palabras y Whisper las repite.
+const sliceStartSec = chunkIndex > 0 ? Math.max(0, cursorSec - 0.4) : cursorSec;
+const sliceSpan = Math.max(0.05, endSec - sliceStartSec);
+const startSample = Math.floor(sliceStartSec * sr);
     const endSample = Math.min(pcm.length, Math.ceil(endSec * sr));
     const slice = pcm.subarray(startSample, endSample);
 
@@ -1374,19 +1511,26 @@ async function transcribeSegmentChunked(opts: {
     await yieldToMain();
 
     if (Array.isArray(chunkWords)) {
-      for (const w of chunkWords) {
-        const ws = Number(w.start ?? w.t0 ?? w.from ?? 0) + cursorSec;
-        const we = Number(w.end ?? w.t1 ?? w.to ?? ws + 0.25) + cursorSec;
-        allWords.push({ ...w, start: ws, end: we, t0: ws, t1: we, from: ws, to: we });
-      }
-    }
+   for (const w of chunkWords) {
+     const rawS = Number(w.start ?? w.t0 ?? w.from ?? NaN);
+     if (!isFinite(rawS)) continue;
+     const rawE = Number(w.end ?? w.t1 ?? w.to ?? NaN);
+     // Relativos al tramo: se acotan a su duración ANTES de trasladarlos.
+     const s0 = clamp(rawS, 0, sliceSpan);
+     const e0 = isFinite(rawE) ? clamp(rawE, s0 + 0.05, sliceSpan) : Math.min(sliceSpan, s0 + 0.3);
+     if (e0 <= s0) continue;
+     const ws = sliceStartSec + s0;
+     const we = sliceStartSec + e0;
+     allWords.push({ ...w, start: ws, end: we, t0: ws, t1: we, from: ws, to: we });
+   }
+ }
 
     chunkIndex++;
     opts.onTranscribeProgress?.(Math.min(99, Math.round((endSec / totalSec) * 100)));
     cursorSec = endSec;
   }
 
-  return allWords;
+  return sanitizeAsrWords(allWords, totalSec);
 }
 
 // Método rápido asíncrono: RMS por ventana de 20ms cediendo el hilo cada 2500 ventanas para no bloquear nunca la pestaña
@@ -2074,12 +2218,14 @@ clipDuration: number; isPlus: boolean; isMobile: boolean;
 onCancel: () => void;
 onConfirm: (model: (typeof ASR_MODELS)[number], lang: AsrLanguage, remember: boolean) => void;
 }) {
+const { t, locale } = useI18n();
+const AD = asrModelsDict(locale);
 const pref = readAsrPref();
 const [modelId, setModelId] = useState<AsrModelId>(() => {
-const wanted = pref?.model ?? (isMobile ? 'tiny' : 'base');
+const wanted = pref?.model ?? 'tiny';
 const m = ASR_MODELS.find((x) => x.id === wanted);
-if (!m) return 'base';
-if ((m.plus && !isPlus) || (isMobile && m.factorMobile >= 999)) return isMobile ? 'tiny' : 'base';
+if (!m) return 'tiny';
+if ((m.plus && !isPlus) || (isMobile && m.factorMobile >= 999)) return 'tiny';
 return m.id;
 });
 const [lang, setLang] = useState<AsrLanguage>(pref?.lang ?? 'es');
@@ -2111,13 +2257,13 @@ const sel = modelId === m.id;
 const f = isMobile ? m.factorMobile : m.factorDesktop;
 const e = clipDuration * asrSpeedFactor(m.id, isMobile, f);
 return (
-<button key={m.id} disabled={dis} onClick={() => setModelId(m.id)}
+<button key={m.id} disabled={dis} onClick={() => setModelId(m.id)} title={downloaded.includes(m.id) ? AD.ui.cached : AD.ui.download + ' ~' + m.mb + ' MB'}
 className={`relative rounded-xl border p-2.5 text-left transition ${sel ? 'border-fuchsia-400 bg-fuchsia-500/15 ring-1 ring-fuchsia-400' : dis ? 'border-slate-800 bg-slate-900/40 opacity-60' : 'border-slate-700 bg-slate-900/60 hover:border-slate-500'}`}>
 {m.plus && !isPlus && <span className="absolute -right-1.5 -top-1.5 text-xs">🔒</span>}
-<div className="flex items-center gap-1.5 text-sm font-black text-white">{m.icon} {m.label}</div>
+<div className="flex items-center gap-1.5 text-sm font-black text-white">{m.icon} {(AD.models[m.id]?.label ?? m.label)}</div>
 <div className="mt-0.5 text-[10px] text-amber-300">{'★'.repeat(m.stars)}{'☆'.repeat(5 - m.stars)}</div>
-<p className="mt-1 text-[10px] leading-snug text-slate-400">{m.desc}</p>
-<p className="mt-1 text-[10px] font-semibold text-slate-300">{downloaded.includes(m.id) ? '✓ ya en tu equipo' : `↓ ~${m.mb} MB`} · {f >= 999 ? '—' : fmtEst(e)}</p>
+<p className="mt-1 text-[10px] leading-snug text-slate-400">{(AD.models[m.id]?.desc ?? m.desc)}</p>
+
 {m.plus && !isPlus && <p className="mt-0.5 text-[9px] text-slate-500">{t('studio.subs.needsPlus')}</p>}
 {isMobile && f >= 999 && <p className="mt-0.5 text-[9px] text-slate-500">{t('studio.subs.mobileOnly')}</p>}
 </button>
@@ -2248,11 +2394,12 @@ const [mediaLibOpen, setMediaLibOpen] = useState(false);
 const [openingStudioOpen, setOpeningStudioOpen] = useState(false);
 const [titleStudioOpen, setTitleStudioOpen] = useState(false);
 const [plusGate, setPlusGate] = useState<StudioGateKey | null>(null);
-const [asrModelPick, setAsrModelPick] = useState<AsrModelId>(() => { const pref = readAsrPref(); const wanted = pref?.model ?? (IS_MOBILE ? 'tiny' : 'base'); return (ASR_MODELS.some((m) => m.id === wanted) ? wanted : 'base') as AsrModelId; });
+const [asrModelPick, setAsrModelPick] = useState<AsrModelId>(() => { const pref = readAsrPref(); const wanted = pref?.model ?? 'tiny'; return (ASR_MODELS.some((m) => m.id === wanted) ? wanted : 'tiny') as AsrModelId; });
 const [asrLangPick, setAsrLangPick] = useState<AsrLanguage>(() => (readAsrPref()?.lang ?? 'es') as AsrLanguage);
 const [asrRemember, setAsrRemember] = useState(true);
 const fmtAsrEst = (s: number) => (s >= 900 ? '—' : s >= 90 ? '≈ ' + Math.round(s / 60) + ' min' : '≈ ' + Math.max(1, Math.round(s)) + ' s');
 const PJ = studioProjectDict(locale);
+const AD = asrModelsDict(locale);
   useEffect(() => { setProxiesOn(proxiesEnabled); }, []);
 // IndexedDB es almacenamiento "best-effort": con el disco lleno, el navegador
 // puede evacuarlo sin aviso. Pedir persistencia no es un backup (no protege
@@ -5989,6 +6136,20 @@ async function addTitleStudioResult(blob: Blob, fallbackDuration: number, width:
   setTitleStudioOpen(false);
   showToast('Título cinematográfico agregado a la timeline', 'info', 5000);
 }
+// Un modelo "no entra" cuando el heap WASM se agota o el export no coincide
+// con la versión de transformers.js. Lo detectamos por el texto del error.
+function asrIsMemoryError(e: any): boolean {
+  const m = String((e && e.message) || e || "");
+  return /bad_alloc|OrtRun|error code = 6|Unsupported model type|out of memory|memory access|Cannot grow/i.test(m);
+}
+// Baja un solo escalón: si Equilibrado entra en el equipo, no tiene
+// sentido caer hasta Veloz desde Pro.
+function asrNextLighter(currentId: string): (typeof ASR_MODELS)[number] | null {
+  const sorted = ASR_MODELS.slice().sort((a, b) => (a.factorDesktop ?? 1) - (b.factorDesktop ?? 1));
+  const i = sorted.findIndex((m) => m.id === currentId);
+  if (i <= 0) return null;
+  return sorted[i - 1];
+}
 async function generateSubtitles(clip: Clip, model: (typeof ASR_MODELS)[number], lang: AsrLanguage, remember: boolean) {
 setSubtitleFor(null);
 if (remember) writeAsrPref(model.id, lang);
@@ -6005,7 +6166,7 @@ onTranscribeProgress: (pct) => setAsrProgress({ phase: 'transcribe', pct }),
 });
 setAsrProgress(null);
 if (!words.length) { showToast('⚠️ Whisper no encontró habla en este clip', 'warn'); return; }
-const caps = groupWordsIntoCaptions(words);
+const caps = groupWordsIntoCaptions(words, 4, 2.4, 0.4);
 if (!caps.length) { showToast('⚠️ La transcripción no produjo subtítulos agrupables', 'warn'); return; }
 const idx = clipsRef.current.findIndex((c) => c.id === clip.id);
 if (idx < 0) return;
@@ -6031,10 +6192,23 @@ return {
 };
 });
 subs.forEach((sub) => { sub.laneId = activeLaneIds.subtitle; });
-setTextOverlays((prev) => [...prev, ...subs]);
-showToast(`✅ ${subs.length} subtítulos con ${model.label} · editá cualquier bloque en la pista T`, 'info', 5000);
+const placed = placeSubtitleBlocks(subs, base, base + effLen(clip));
+if (!placed.length) { showToast('⚠️ La transcripción no produjo bloques ubicables en este clip', 'warn'); return; }
+setTextOverlays((prev) => replaceSubtitleRange(prev, placed, activeLaneIds.subtitle));
+showToast(`✅ ${placed.length} subtítulos con ${(AD.models[model.id]?.label ?? model.label)} · editá cualquier bloque en la pista T`, 'info', 5000);
 } catch (e: any) {
 console.error('[ASR]', e);
+if (asrIsMemoryError(e)) {
+  const light = asrNextLighter(model.id);
+  setAsrProgress(null);
+  if (light && light.id !== model.id) {
+    showToast(`⚠️ ${(AD.models[model.id]?.label ?? model.label)} no entró en la memoria del navegador. Reintentando con ${(AD.models[light.id]?.label ?? light.label)}…`, "warn", 6000);
+    void generateSubtitles(clip, light, lang, remember);
+    return;
+  }
+  showToast("⚠️ El modelo no entró en la memoria del navegador. Cerrá pestañas pesadas o usá el modelo veloz.", "warn", 8000);
+  return;
+}
 setAsrProgress(null);
 showToast(`❌ Subtítulos: ${e?.message || 'error'} — revisá la consola`, 'warn', 6000);
 }
@@ -6058,7 +6232,7 @@ async function generateSubtitlesFromOverlay(vo: VideoOverlay, model: (typeof ASR
     });
     setAsrProgress(null);
     if (!words.length) { showToast('⚠️ Whisper no encontró habla en esta superposición', 'warn'); return; }
-    const caps = groupWordsIntoCaptions(words);
+    const caps = groupWordsIntoCaptions(words, 4, 2.4, 0.4);
     if (!caps.length) { showToast('⚠️ La transcripción no produjo subtítulos agrupables', 'warn'); return; }
     const subs: TextOverlay[] = caps.map((cp) => {
       const subStart = vo.start + cp.start;
@@ -6076,10 +6250,23 @@ async function generateSubtitlesFromOverlay(vo: VideoOverlay, model: (typeof ASR
         laneId: activeLaneIds.subtitle,
       };
     });
-    setTextOverlays((prev) => [...prev, ...subs]);
-    showToast(`✅ ${subs.length} subtítulos generados desde la superposición «${vo.name}»`, 'info', 5000);
+    const placed = placeSubtitleBlocks(subs, vo.start, vo.end);
+if (!placed.length) { showToast('⚠️ La transcripción no produjo bloques ubicables en esta superposición', 'warn'); return; }
+setTextOverlays((prev) => replaceSubtitleRange(prev, placed, activeLaneIds.subtitle));
+    showToast(`✅ ${placed.length} subtítulos generados desde la superposición «${vo.name}»`, 'info', 5000);
   } catch (e: any) {
     console.error('[ASR overlay]', e);
+if (asrIsMemoryError(e)) {
+  const light = asrNextLighter(model.id);
+  setAsrProgress(null);
+  if (light && light.id !== model.id) {
+    showToast(`⚠️ ${(AD.models[model.id]?.label ?? model.label)} no entró en la memoria del navegador. Reintentando con ${(AD.models[light.id]?.label ?? light.label)}…`, "warn", 6000);
+    void generateSubtitlesFromOverlay(vo, light, lang, remember);
+    return;
+  }
+  showToast("⚠️ El modelo no entró en la memoria del navegador. Cerrá pestañas pesadas o usá el modelo veloz.", "warn", 8000);
+  return;
+}
     setAsrProgress(null);
     showToast(`❌ Subtítulos de superposición: ${e?.message || 'error'}`, 'warn', 6000);
   }
@@ -6106,8 +6293,9 @@ let local: { s: number; e: number }[] = [];
 await yieldToMain();
 if (silenceCfg.method === 'whisper') {
 const pref = readAsrPref();
-const modelId = (pref?.model || 'base') as AsrModelId;
-const model = ASR_MODELS.find((m) => m.id === modelId) || ASR_MODELS[0];
+const modelId = (pref?.model || 'tiny') as AsrModelId;
+const modelRaw = ASR_MODELS.find((m) => m.id === modelId) || ASR_MODELS[0];
+const model = (modelRaw.plus && !isPlus) ? ASR_MODELS[0] : modelRaw;
 const lang = (pref?.lang || 'es') as AsrLanguage;
 const words = await transcribeSegmentChunked({
   modelId: model.id,
@@ -7681,8 +7869,8 @@ const asrProgressUI = asrProgress ? createPortal(
 <div className="w-[min(92vw,24rem)] rounded-2xl border border-fuchsia-400/40 bg-slate-950/95 px-5 py-4 shadow-2xl shadow-fuchsia-500/20">
 <p className="text-sm font-bold text-fuchsia-200">
 {asrProgress.phase === 'model'
-  ? `⬇️ Descargando/cargando modelo… ${asrProgress.pct}%`
-  : `🎙 Transcribiendo audio… ${asrProgress.pct > 0 ? asrProgress.pct + '%' : ''}`}
+  ? `⬇️ ${AD.ui.downloading} ${asrProgress.pct}%`
+  : `🎙 ${AD.ui.transcribing} ${asrProgress.pct > 0 ? asrProgress.pct + '%' : ''}`}
 </p>
 <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-slate-800">
 <div
@@ -7690,7 +7878,7 @@ const asrProgressUI = asrProgress ? createPortal(
   style={{ width: `${Math.max(8, asrProgress.pct)}%` }}
 />
 </div>
-<p className="mt-2 text-[11px] text-slate-400">La interfaz no miente: si dice transcribiendo, está escuchando. 🔒 Nada sale de tu pestaña.</p>
+<p className="mt-2 text-[11px] text-slate-400">{isAsrBackground() ? AD.ui.background : AD.ui.foreground}</p>
 </div>
 </div>,
 document.body
@@ -9064,10 +9252,10 @@ title={sh === 'none' ? 'Rectangular' : sh === 'round' ? 'Bordes redondeados' : '
 <p className="text-[11px] font-semibold text-slate-300">{t('studio.subs.model')}</p>
 <div className="grid grid-cols-2 gap-1.5">
 {ASR_MODELS.map((m) => { const dis = (m.plus && !isPlus) || (IS_MOBILE && m.factorMobile >= 999); const sel = asrModelPick === m.id; const f = IS_MOBILE ? m.factorMobile : m.factorDesktop; const e = effLen(selectedClip) * asrSpeedFactor(m.id, IS_MOBILE, f); return (
-<button key={m.id} disabled={dis} onClick={() => setAsrModelPick(m.id)} className={cx('relative rounded-lg border p-2 text-left transition', sel ? 'border-fuchsia-400 bg-fuchsia-500/15 ring-1 ring-fuchsia-400' : dis ? 'border-slate-800 bg-slate-900/40 opacity-60' : 'border-slate-700 bg-slate-900/60 hover:border-slate-500')}>
+<button key={m.id} disabled={dis} onClick={() => setAsrModelPick(m.id)} title={asrDownloadedModels().includes(m.id) ? AD.ui.cached : AD.ui.download + ' ~' + m.mb + ' MB'} className={cx('relative rounded-lg border p-2 text-left transition', sel ? 'border-fuchsia-400 bg-fuchsia-500/15 ring-1 ring-fuchsia-400' : dis ? 'border-slate-800 bg-slate-900/40 opacity-60' : 'border-slate-700 bg-slate-900/60 hover:border-slate-500', m.id === 'small' && 'col-span-2')}>
 {m.plus && !isPlus && <span className="absolute -right-1 -top-1 text-xs">🔒</span>}
-<div className="text-[11px] font-black text-white">{m.icon} {m.label}</div>
-<p className="mt-0.5 text-[9px] font-semibold text-slate-300">{asrDownloadedModels().includes(m.id) ? '✓ en tu equipo' : '↓ ~' + m.mb + 'MB'} · {f >= 999 ? '—' : fmtAsrEst(e)}</p>
+<div className="text-[11px] font-black text-white">{m.icon} {(AD.models[m.id]?.label ?? m.label)}</div>
+<p className="mt-1 text-[9px] leading-snug text-slate-400">{(AD.models[m.id]?.tag ?? m.desc)}</p>
 </button>); })}
 </div>
 <label className="block text-xs font-semibold text-slate-300">{t('studio.subs.lang')}
@@ -9082,7 +9270,7 @@ title={sh === 'none' ? 'Rectangular' : sh === 'round' ? 'Bordes redondeados' : '
 <button onClick={() => { const m = ASR_MODELS.find((x) => x.id === asrModelPick); if (m && selectedClip.hasAudio) generateSubtitles(selectedClip, m, asrLangPick, asrRemember); }} disabled={!selectedClip.hasAudio || !!asrProgress} className="w-full rounded-xl bg-gradient-to-r from-fuchsia-500 to-violet-500 px-4 py-2.5 text-sm font-black text-white transition-transform hover:scale-[1.02] active:scale-95 disabled:opacity-50">{t('studio.actions.generate')}</button>
 {asrProgress && (
 <div className="rounded-lg border border-fuchsia-400/40 bg-fuchsia-500/10 p-2">
-<p className="text-[11px] font-semibold text-fuchsia-200">{asrProgress.phase === 'model' ? '⬇️ Modelo… ' + asrProgress.pct + '%' : '🎙 Transcribiendo…'}</p>
+<p className="text-[11px] font-semibold text-fuchsia-200">{asrProgress.phase === 'model' ? '⬇️ ' + AD.ui.modelShort + ' ' + asrProgress.pct + '%' : '🎙 ' + AD.ui.transcribingShort}</p>
 <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-800"><div className={cx('h-full rounded-full bg-gradient-to-r from-fuchsia-400 to-cyan-400', asrProgress.phase === 'transcribe' && 'w-1/3 animate-pulse')} style={asrProgress.phase === 'model' ? { width: asrProgress.pct + '%' } : undefined} /></div>
 </div>
 )}
@@ -9115,7 +9303,7 @@ title={sh === 'none' ? 'Rectangular' : sh === 'round' ? 'Bordes redondeados' : '
   <p className="mt-1 truncate text-[10px] text-slate-400">{selectedVo.name} · {(selectedVo.end - selectedVo.start).toFixed(1)}s</p>
   {!selectedVo.hasAudio ? <p className="mt-2 text-[10px] text-amber-300">{t('studio.subs.noAudioLayer')}</p> : <>
     <label className="mt-2 block text-[10px] font-semibold text-slate-400">Modelo de Whisper
-      <select value={asrModelPick} onChange={(e) => setAsrModelPick(e.target.value as AsrModelId)} className="mt-1 w-full rounded-lg bg-slate-800 px-2 py-2 text-xs text-slate-200">{ASR_MODELS.filter((m) => !m.plus || isPlus).map((m) => <option key={m.id} value={m.id}>{m.icon} {m.label}</option>)}</select>
+      <select value={asrModelPick} onChange={(e) => setAsrModelPick(e.target.value as AsrModelId)} className="mt-1 w-full rounded-lg bg-slate-800 px-2 py-2 text-xs text-slate-200">{ASR_MODELS.filter((m) => !m.plus || isPlus).map((m) => <option key={m.id} value={m.id}>{m.icon} {(AD.models[m.id]?.label ?? m.label)}</option>)}</select>
     </label>
     <label className="mt-2 block text-[10px] font-semibold text-slate-400">Idioma
       <select value={asrLangPick} onChange={(e) => setAsrLangPick(e.target.value as AsrLanguage)} className="mt-1 w-full rounded-lg bg-slate-800 px-2 py-2 text-xs text-slate-200">{ASR_LANGS.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}</select>
